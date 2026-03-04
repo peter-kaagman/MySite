@@ -10,7 +10,8 @@ use FindBin;
 use Time::Piece;
 # use Text::Markdown 'markdown';
 use String::Util qw(trim);
-use MySite::Utils qw(render_markdown require_user_logged_in user_can_edit_article slugify unique_slug);
+use MySite::Utils qw(require_user_logged_in user_can_edit_article slugify unique_slug);
+use MySite::MdParser qw(render_markdown);
 use MySite::ErrorHandler qw(db_guard json_error template_error user_context);
 
 # Route handlers

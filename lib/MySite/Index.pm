@@ -6,7 +6,7 @@ use Dancer2::Plugin::DBIC;
 use Data::Dumper;
 use Template;
 use FindBin;
-use MySite::Utils qw(render_markdown);
+use MySite::MdParser qw(render_markdown);
 use MySite::ErrorHandler qw(db_guard template_error);
 
 

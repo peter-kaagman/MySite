@@ -8,30 +8,10 @@ use Dancer2::Plugin::DBIC;
 use Exporter 'import';
 # # use parent 'Exporter::Tiny';
 
-our @EXPORT_OK = qw(render_markdown require_user_logged_in user_can_edit_article slugify unique_slug);
+our @EXPORT_OK = qw(require_user_logged_in user_can_edit_article slugify unique_slug);
 # our %EXPORT_TAGS = (
 #   all => \@EXPORT_OK,
 # );
-
-# Use a Markdown rendering library to convert Markdown to HTML
-sub render_markdown {
-  my ($markdown) = @_;
-  return '' unless defined $markdown && length $markdown;
-
-  # Gebruik Pandoc via een systemcall voor conversie (GFM+link_attributes -> HTML)
-  # Hiermee werken attributen als {:target="_blank"} in Markdown-links
-  require IPC::Open2;
-  my $pid = IPC::Open2::open2(my $out, my $in, 'pandoc', '-f', 'markdown+link_attributes', '-t', 'html');
-  binmode $in,  ':utf8';
-  binmode $out, ':utf8';
-  print $in $markdown;
-  close $in;
-  local $/ = undef;
-  my $html = <$out>;
-  close $out;
-  waitpid($pid, 0);
-  return $html // '';
-}
 
 # Slug helper: normalize text to URL-safe slug
 sub slugify {
