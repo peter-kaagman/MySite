@@ -1,4 +1,8 @@
-# Reflectie: OO-design, groeiende ideeën en scope-creep
+
+# Abstract
+Dit artikel onderzoekt hoe kleine technische keuzes in softwareontwikkeling onverwacht kunnen uitgroeien tot een wirwar van nieuwe ideeën, afhankelijkheden en complexiteit – het bekende "can of worms"-effect. Aan de hand van praktijkvoorbeelden en reflectie wordt duidelijk hoe scope-creep en keuzestress ontstaan, en hoe je met focus, prioritering (zoals de MoSCoW-methode) en iteratief werken grip kunt houden op een groeiend project.
+
+# Reflectie: Can of Worms – Hoe kleine keuzes snel tot complexiteit leiden
 
 ## Inleiding
 Als ontwikkelaar kom je vaak op het punt dat een technische keuze – zoals het introduceren van objectgeoriënteerd design – een stroom aan nieuwe ideeën en mogelijkheden losmaakt. Dit artikel is een persoonlijke reflectie op hoe zo'n keuze het project kan verrijken, maar ook kan leiden tot scope-creep en keuzestress.
