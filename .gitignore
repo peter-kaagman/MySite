@@ -6,4 +6,5 @@ node_modules/
 local/
 logs/mysite.log
 public/images/site/*
-.vscode/*gitleaks_report.json
+.vscode/*
+gitleaks_report.json
