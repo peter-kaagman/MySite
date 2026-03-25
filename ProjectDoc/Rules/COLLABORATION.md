@@ -29,6 +29,8 @@ Dit document bevat algemene afspraken over samenwerking, communicatie, taalgebru
 - Feedback is constructief en gericht op verbetering.
 
 ## AI-assistent gedrag
+
 - Direct handelen, niet eindeloos vragen.
 - Beknopte, technisch correcte antwoorden.
 - Signaleer afwijkingen van regels, vraag intentie, documenteer.
+- Als een bericht begint met "brainstorm": geen code implementatie of concrete uitwerking, alleen meedenken en ideeën/gedachten bespreken.

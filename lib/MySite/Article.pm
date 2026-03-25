@@ -2,7 +2,7 @@ package MySite::Article;
 
 use v5.11;
 use utf8;
-use Dancer2 appname => 'MySite', with => {};
+use Dancer2 appname => 'MySite';
 use Dancer2::Plugin::DBIC;
 use Data::Dumper;
 use Template;

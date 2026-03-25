@@ -2,9 +2,12 @@ package MySite::MdParser;
 
 use v5.20;
 use utf8;
-use Mojo::Base -base;
+use Dancer2 appname => 'MySite';
+use Mojo::DOM;
+use MySite::ImageAsset;
 use Exporter 'import';
 our @EXPORT_OK = qw(render_markdown);
+
 
 # Flow-functie: voert alle parsing/postprocessing stappen uit
 sub render_markdown {
@@ -48,8 +51,8 @@ sub _postprocess_img_tags {
         my $src = $img->attr('src') // '';
         return unless $src;
 
-        # Simuleer ImageAsset object (stub)
-        my $image_asset = ImageAsset->new(
+        # Gebruik nu ImageAsset met automatische normalisatie
+        my $image_asset = MySite::ImageAsset->new(
             src => $src,
             alt => $img->attr('alt') // '',
             caption => $figure->at('figcaption') ? $figure->at('figcaption')->all_text : '',
@@ -61,22 +64,6 @@ sub _postprocess_img_tags {
     return $dom;
 }
 
-# Stub voor ImageAsset object
-{
-    package ImageAsset;
-    sub new {
-        my ($class, %args) = @_;
-        return bless { %args }, $class;
-    }
-    # Simpele HTML-generator (vervang later door echte logica)
-    sub as_figure_html {
-        my ($self) = @_;
-        my $src = $self->{src} // '';
-        my $alt = $self->{alt} // '';
-        my $caption = $self->{caption} // '';
-        my $figcaption = $caption ? qq{<figcaption>$caption</figcaption>} : '';
-        return qq{<figure><img src="$src" alt="$alt">$figcaption</figure>};
-    }
-}
+
 
 1;

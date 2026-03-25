@@ -10,6 +10,7 @@ use POSIX qw(strftime);
 use Imager;
 use Image::ExifTool qw(:Public);
 use MySite::ErrorHandler;
+use MySite::ImageAsset;
 
 #
 # Helper functies
@@ -330,6 +331,7 @@ sub _generate_webp_for {
 }
 
 # Handler functies
+
 # Hoofd-uploadhandler: alleen flow, geen details
 sub _upload_image {
     my $user = session->read('user');
@@ -339,6 +341,14 @@ sub _upload_image {
     return MySite::ErrorHandler::json_error(message => 'Geen bestand ontvangen.') unless $upload;
 
     my $conf = config->{image_upload} || {};
+
+    my $asset = MySite::ImageAsset->new(
+        upload => $upload,
+        conf   => $conf,
+    );
+    $asset->prepare_upload;
+    return MySite::ErrorHandler::json_error(%{ $asset->response }) unless $asset->ok;
+
     my ($target_path, $url, $err) = _validate_and_save_upload($upload, $conf);
     return MySite::ErrorHandler::json_error(message => $err) unless $target_path;
 
