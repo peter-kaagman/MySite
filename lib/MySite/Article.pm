@@ -16,8 +16,15 @@ use MySite::ErrorHandler qw(db_guard json_error template_error user_context);
 
 # Route handlers
 
+
+
+# Redirect voor een _get_article waarbij de category ook opgegeven is
+sub _get_article_redirect {
+  return redirect "/article/".route_parameters->get('slug'), 301;
+}
+
 # geen auth check nodig
-sub _article {
+sub _get_article {
   # View article (public)
   my ($article_ok, $article) = db_guard(
     action => 'find article by slug',
@@ -62,17 +69,62 @@ sub _article {
   );
   
   # Handle skeleton articles with no content yet
+  my $content_row = $content->first;
   my $content_text = '';
-  if (my $content_row = $content->first) {
+  if ($content_row) {
     $content_text = $content_row->content;
   }
+
+  my $to_iso8601 = sub {
+    my ($dt) = @_;
+    return undef unless defined $dt;
+
+    if (ref($dt) && $dt->can('iso8601')) {
+      return $dt->iso8601;
+    }
+
+    my $string_value = "$dt";
+    $string_value =~ s/ /T/;
+    return $string_value;
+  };
   
   # The base for in production should be loaded from config, but for development we can assume it's the same as the request base
   my $base_url = config->{'base_url'} || request->base;
+  debug "Base URL for article: ", $base_url;
+
+  # JSON-LD structured data for SEO
+  my $json_ld = encode_json ({
+    '@context' => 'https://schema.org',
+    '@type' => 'Article',
+    'headline' => $article->title,
+    'author' => {
+      '@type' => 'Person',
+      'name' => "Peter Kaagman",
+      # 'name' => $author->first->name,
+    },
+    'publisher' => {
+      '@type' => 'Organization',
+      'name' => 'MySite',
+      'logo' => {
+        '@type' => 'ImageObject',
+        'url' => $base_url . 'images/site_logo_128.png',
+      },
+    },
+    'datePublished' => $to_iso8601->($article->created),
+    'dateModified' => $to_iso8601->($content_row ? $content_row->created : $article->created),
+    'url' => $article->canonicalURL($base_url),
+    'mainEntityOfPage' => {
+      '@type' => 'WebPage',
+      '@id' => $article->canonicalURL($base_url),
+    },
+    'description' => $article->meta_description || '',
+    'inLanguage' => 'nl',
+  });
 
   template 'article/article' => {
     'title' => $article->meta_title || $article->title,
     'meta_description' => $article->meta_description || '',
+    'json_ld' => $json_ld,
     # 'canonical_url' => $base_url . 'article/' . $article->categoryid->title . '/' . $article->slug,
     'canonical_url' => $article->canonicalURL($base_url),
     'user' => session->read('user'),
@@ -431,12 +483,12 @@ sub _post_article_new {
     return to_json({ success => 0, error => 'Categorie is verplicht' });
   }
 
-  # Validate category exists (accept ID or title)
+  # Vind of maak category (accepteer ID of title)
   my $category;
   if (defined $category_input && $category_input =~ /^\d+$/) {
     $category = schema->resultset('Category')->find($category_input);
   } else {
-    $category = schema->resultset('Category')->find({ title => $category_input });
+    $category = schema->resultset('Category')->find_or_create({ title => $category_input });
   }
   unless ($category) {
     status 400;
@@ -669,6 +721,10 @@ sub _get_categories {
   return to_json({ values => \@category_objects });
 }
 
+# geen auth check nodig
+sub _article_list {
+  return redirect '/', 301;
+}
 
 # Route definitions
 prefix '/article' => sub {
@@ -677,11 +733,13 @@ prefix '/article' => sub {
   get  '/categories'         => \&_get_categories;
   get  '/new'                => \&_get_article_new;
   get  '/edit/:id'           => \&_get_article_edit;
-  get  '/:category/:slug'    => \&_article;
+  get  '/:category/:slug'    => \&_get_article_redirect; # oude route => redirect
+  get  '/:slug'              => \&_get_article;
+  get  '/list'               => \&_article_list;
   post '/add'                => \&_post_article_new;
   post '/update/:field/:id'  => \&_field_update;
   post '/keyword'            => \&_handle_keyword;
   post '/category'           => \&_handle_category;
 };
-
 42;
+

@@ -1,4 +1,4 @@
-<% FOR article IN articles.all %>
+<% FOR article IN articles %>
     <div id='article_listitem'>
         <div class='row'> <!-- Logo and meta information -->
             <div id='article_listitem_logo' class='col-sm-3'> <!-- Category logo -->
@@ -13,13 +13,7 @@
                     </a>
                 </div>
                 <div class='row'> <!-- Author and created date -->
-                    <h2 class='article_author'>
-                        <a class='anchor_author' href='<% article.authorid.url %>'>
-                            <% article.authorid.name %>
-                        </a>
-                        @
-                        <% article.created %>
-                    </h2>
+                    <h2 class='article_author'><% article.authorid.name %>@<% article.created %></h2>
                 </div>
                 <div class='row'> <!-- Category -->
                     <h2 class='article_category'>
