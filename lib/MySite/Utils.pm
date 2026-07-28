@@ -9,7 +9,7 @@ use Exporter 'import';
 # # use parent 'Exporter::Tiny';
 use Time::HiRes qw(gettimeofday tv_interval);
 
-our @EXPORT_OK = qw(render_markdown user_can_edit slugify unique_slug  datetime_to_machine datetime_to_human);
+our @EXPORT_OK = qw(render_markdown user_can_edit slugify unique_slug  datetime_to_machine datetime_to_human graph_people);
 # our %EXPORT_TAGS = (
 #   all => \@EXPORT_OK,
 # );
@@ -129,5 +129,23 @@ sub datetime_to_human {
   my ($dt) = @_;
   die unless (ref($dt) && $dt->isa('DateTime'));
   return $dt->strftime('%d-%m-%Y');
+}
+
+sub graph_people {
+    my @articles = @_;
+    my %people;
+    for my $article (@articles) {
+        # debug "Processing article ", $article->id, " for author ", $article->authorid->username;
+        my $author = $article->authorid or next;
+        $people{$author->id} = $author;
+    }
+
+    if (my $publisher = schema->resultset('User')->find({
+        username => 'peter-kaagman'
+    })) {
+        $people{$publisher->id} = $publisher;
+    }
+
+    return [values %people];
 }
 42;

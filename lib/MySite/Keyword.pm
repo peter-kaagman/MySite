@@ -42,15 +42,30 @@ sub _keyword_overview {
   ];
 
 
-  template 'keyword/list' => {
-    title    => $keyword->title,
+  template 'article/list' => {
+    title            => 'MySite artikelen voor het keyword: ' . $keyword->title,
+    meta_description => 'Welkom op MySite, een lijst van artikelen met het keyword: ' . $keyword->title,
+    list_header      => "Artikelen met het keyword ".$keyword->title,
     keyword  => $keyword,
     list => \@articles,
-    page_type => 'list',
+    page_type => 'article_list',
     itemtype => 'TechArticle',
     breadcrumbs => $breadcrumbs,
+    authors           => MySite::Utils::graph_people(@articles),
   };
 }
-
+# template 'article/list' => {
+#     title    => 'MySite artikelen voor de categorie: ' . $category->title,
+#     meta_description => $category->meta_description || 'Welkom op MySite, een lijst van artikelen in de categorie: ' . $category->title,
+#     list_header      => "Artikelen in de categorie ".$category->title,
+#     category => $category,
+#     page_type => 'article_list',
+#     breadcrumbs => $breadcrumbs,
+#     list => \@articles,
+#     itemtype => 'TechArticle',
+#     datetime_to_human => \&datetime_to_human,
+#     render_markdown => \&render_markdown,
+#   };
+# }
 
 1;

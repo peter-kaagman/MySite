@@ -726,16 +726,20 @@ my $breadcrumbs = [
       url  => "/articles",
     },
   ];
-  
+
+   
   template 'article/list' => {
-    'title'            => 'MySite',
-    'meta_description' => 'Welkom op MySite, een persoonlijke website met technische artikelen.',
-    'page_type'        => 'list',
+    'title'            => 'Artikelen over Perl, Kubernetes en Softwareontwikkeling | MySite',
+    'meta_description' => 'Verzameling artikelen over Perl, Microsoft Graph, Kubernetes, cloudarchitectuur, observability, softwareontwikkeling en hobbyprojecten.',
+    'list_header'      => 'Artikelen over Perl, Kubernetes en Softwareontwikkeling',
+    'page_type'        => 'article_list',
     'breadcrumbs'      => $breadcrumbs,
     'list'             => \@articles_sorted,
     'itemtype'          => 'TechArticle',
     'datetime_to_human' => \&MySite::Utils::datetime_to_human,
+    'authors'           => MySite::Utils::graph_people(@articles_sorted),
     # 'render_markdown'  => \&MySite::Utils::render_markdown,
+    # 'is_type'           => 'article',
   };
 }
 

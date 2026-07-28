@@ -32,18 +32,19 @@ sub category_overview {
 
 
 
-  template 'category/list' => {
-    title    => $category->title,
-    meta_description => $category->meta_description || 'Welkom op MySite, een persoonlijke website met technische artikelen.',
+  template 'article/list' => {
+    title    => 'MySite artikelen voor de categorie: ' . $category->title,
+    meta_description => $category->meta_description || 'Welkom op MySite, een lijst van artikelen in de categorie: ' . $category->title,
+    list_header      => "Artikelen in de categorie ".$category->title,
     category => $category,
-    page_type => 'list',
+    page_type => 'article_list',
     breadcrumbs => $breadcrumbs,
     list => \@articles,
     itemtype => 'TechArticle',
     datetime_to_human => \&datetime_to_human,
     render_markdown => \&render_markdown,
+    authors           => MySite::Utils::graph_people(@articles),
   };
 }
-
 
 1;

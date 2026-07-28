@@ -1,15 +1,24 @@
+<div class='row'>
+    <div class='col-sm-12 list_title'>
+        <% IF category.desc %>
+            <% render_markdown(category.desc) %>
+        <% ELSE%>
+            <h1><% list_header %></h1>
+        <% END %>    
+    </div>
+</div>
 <% FOR article IN list %>
-    <div id='article_listitem'>
+    <div class='article_listitem'>
         <div class='row'> <!-- Logo and meta information -->
-            <div id='article_listitem_logo' class='col-sm-3'> <!-- Category logo -->
+            <div class='col-sm-3 article_listitem_logo'> <!-- Category logo -->
                 <figure class='category-logo-wrapper'>
                     <img src='<% article.categoryid.logo %>' class='category-logo-img' alt='Categorie logo'>
                 </figure>
             </div>
-            <div id='article_listitem_meta' class='col-sm-9'> <!-- Meta information -->
+            <div  class='col-sm-9 article_listitem_meta'> <!-- Meta information -->
                 <div class='row'> <!-- Title -->
                     <a class='anchor_title' href='<% article.url %>'>
-                        <h1 class='article_title'><% article.title %></h1>
+                        <h2 class='article_title'><% article.title %></h2>
                     </a>
                 </div>
                 <div class='row'> <!-- Author and created date -->
@@ -31,7 +40,7 @@
             </div>
         </div>
         <div class='row'> <!-- Abstract and read more -->
-                <div id='article_abstract' class='row'>
+                <div  class='row article_abstract'>
                     <hr>
                     <!-- <a class='anchor_abstract' href='./article/<% article.slug %>'> -->
                     <!-- <a class='anchor_abstract' href='<% article_url %>'> -->

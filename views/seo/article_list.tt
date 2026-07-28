@@ -9,14 +9,16 @@
         "name": "MySite",
         "url": "<% base_url %>/",
         "publisher": {
-          "@id": "<% base_url %>/#person"
+          "@id": "<% base_url %>/profile/peter-kaagman/#person"
         }
       },
+      <% FOREACH author IN authors %>
       {
         "@type": "Person",
-        "@id": "<% base_url %>/#person",
-        "name": "Peter Kaagman"
+        "@id": "<% base_url %><% author.url %>/#person",
+        "name": "<% author.name %>"
       },
+      <% END %>
       <% IF breadcrumbs %>
         <% INCLUDE seo/includes/_breadcrumb.tt %>,
       <% END %>
@@ -34,7 +36,7 @@
           "@id": "<% base_url %>/#website"
         },
         "publisher": {
-          "@id": "<% base_url %>/#person"
+          "@id": "<% base_url %>/profile/peter-kaagman/#person"
         },
         "mainEntity": {
           "@type": "ItemList",
@@ -49,6 +51,9 @@
           "@id": "<% base_url %><% item.url %>",
           "url": "<% base_url %><% item.url %>",
           "name": "<% item.meta_title || item.title %>",
+          "author": {
+            "@id": "<% base_url %><% item.authorid.url %>/#person"
+          },
           <% IF item.logo %>
             "image": {
               "@type": "ImageObject",
