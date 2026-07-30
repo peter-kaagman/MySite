@@ -35,9 +35,6 @@
         "isPartOf": {
           "@id": "<% base_url %>/#website"
         },
-        "publisher": {
-          "@id": "<% base_url %>/profile/peter-kaagman/#person"
-        },
         "mainEntity": {
           "@type": "ItemList",
           "numberOfItems": <% list.size %>,

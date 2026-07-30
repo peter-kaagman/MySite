@@ -27,6 +27,10 @@ has histograms => (
             mysite_template_render_duration_ms => [
                 10, 20, 50, 100, 200, 500, 1000, 2000,
             ],
+
+            mysite_metrics_scrape_duration_ms => [
+                5, 10, 20, 50, 100, 200, 500
+            ],
         };
     },
 );
@@ -61,6 +65,9 @@ sub event {
     elsif ($domain eq 'template') {
         $self->_handle_template_event(%event);
     } 
+    elsif ($domain eq 'metrics') {
+        $self->_handle_metrics_event(%event);
+    }
     else {
         $self->_emit_loki(%event) if $self->loki_enabled;
     }
@@ -100,6 +107,11 @@ sub prometheus_export {
         "# TYPE mysite_template_render_total counter",
         "mysite_template_render_total "
             . ($self->store->get('mysite_template_render_total') // 0);
+    
+    push @out,
+        "# TYPE mysite_metrics_scrapes_total counter",
+        "mysite_metrics_scrapes_total "
+            . ($self->store->get('mysite_metrics_scrapes_total') // 0);
     #
     # Histograms
     #
@@ -243,7 +255,6 @@ sub _handle_template_event {
     return;
 }
 
-
 sub _inc_counter {
     my ($self, $name) = @_;
     # print "Incrementing counter: $name\n";
@@ -293,5 +304,23 @@ sub _buckets_for_histogram {
     return $buckets;
 }
 
+sub _handle_metrics_event {
+    my ($self, %event) = @_;
+
+    return unless ($event{action} // '') eq 'scrape';
+
+    $self->_inc_counter(
+        'mysite_metrics_scrapes_total'
+    );
+
+    if (defined $event{duration_ms}) {
+        $self->_observe_histogram(
+            'mysite_metrics_scrape_duration_ms',
+            $event{duration_ms}
+        );
+    }
+
+    return;
+}
 
 1;

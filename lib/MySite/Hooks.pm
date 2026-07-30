@@ -56,12 +56,21 @@ hook after => sub {
   # debug "Request ended: ", request->method, " ", request->path, " (", $response->status, ") in ", sprintf("%.3f", $duration), " seconds";
 
   # Metric
-  $MySite::obs->event(
-    domain      => 'http',
-    action      => 'request',
-    request_id  => var('request_id'),
-    duration_ms => int($duration * 1000),
-  );
+  if (request->path =~ m{^/metrics(?:/|$)}) {
+    $MySite::obs->event(
+      domain      => 'metrics',
+      action      => 'scrape',
+      request_id  => var('request_id'),
+      duration_ms => int($duration * 1000),
+    );
+  }else{
+    $MySite::obs->event(
+      domain      => 'http',
+      action      => 'request',
+      request_id  => var('request_id'),
+      duration_ms => int($duration * 1000),
+    );
+  }
 
   # Log event for Loki
   $MySite::obs->event(
