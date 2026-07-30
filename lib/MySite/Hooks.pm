@@ -28,15 +28,23 @@ hook before_template_render => sub {
 };
 
 hook after_template_render => sub {
-  my $end_time = Time::HiRes::time();
-  my $start_time = var('template_request_start_time');
-  my $duration = $end_time - $start_time;
-  $MySite::obs->event(
-    domain      => 'template',
-    action      => 'render',
-    request_id  => var('request_id'),
-    duration_ms => int($duration * 1000),
-  );
+
+    my $end_time   = Time::HiRes::time();
+    my $start_time = var('template_request_start_time');
+    my $duration_ms = ($end_time - $start_time) * 1000;
+    my $markdown_ms = var('markdown_render_total') // 0;
+    my $duration_self_ms = $duration_ms - $markdown_ms;
+    $duration_self_ms = 0 if $duration_self_ms < 0;
+
+    # debug "Template render duration: $duration_ms ms (self: $duration_self_ms ms, markdown: $markdown_ms ms)";
+
+    $MySite::obs->event(
+        domain           => 'template',
+        action           => 'render',
+        request_id       => var('request_id'),
+        duration_ms      => $duration_ms,
+        duration_self_ms => $duration_self_ms,
+    );
 };
 
 hook before => sub {
@@ -45,6 +53,7 @@ hook before => sub {
   # debug "Assigned request_start_time: ", var('request_start_time');
   var request_id => $uuid_gen->create_str();
   # debug "Assigned request_id: ", var('request_id');
+  var markdown_render_total => 0;
 
 };
 

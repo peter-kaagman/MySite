@@ -50,6 +50,9 @@ sub render_markdown {
     }gsie;
   }
   my $duration_ms = tv_interval($render_start_time) * 1000;
+  my $total = (var('markdown_render_total') // 0) + $duration_ms;
+  var('markdown_render_total' => $total);
+
   $MySite::obs->event(
     domain => "markdown",
     request_id  => var('request_id'),

@@ -27,6 +27,9 @@ has histograms => (
             mysite_template_render_duration_ms => [
                 10, 20, 50, 100, 200, 500, 1000, 2000,
             ],
+            mysite_template_render_self_duration_ms => [
+                10, 20, 50, 100, 200, 500, 1000, 2000,
+            ],
 
             mysite_metrics_scrape_duration_ms => [
                 5, 10, 20, 50, 100, 200, 500
@@ -246,9 +249,18 @@ sub _handle_template_event {
     );
 
     if (defined $event{duration_ms}) {
+        # print "Observing template render duration: $event{duration_ms} ms\n";
         $self->_observe_histogram(
             'mysite_template_render_duration_ms',
             $event{duration_ms}
+        );
+    }
+    
+    if (defined $event{duration_self_ms}) {
+        # print "Observing template render self duration: $event{duration_self_ms} ms\n";
+        $self->_observe_histogram(
+            'mysite_template_render_self_duration_ms',
+            $event{duration_self_ms}
         );
     }
 

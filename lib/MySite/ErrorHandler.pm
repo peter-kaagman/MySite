@@ -4,6 +4,7 @@ use v5.11;
 use utf8;
 use Dancer2 appname => 'MySite', with => {};
 use Exporter 'import';
+# use Time::HiRes;
 
 our @EXPORT_OK = qw(db_guard json_error template_error user_context);
 
@@ -12,6 +13,9 @@ sub db_guard {
   my $action = $args{action} // 'database operation';
   my $user = $args{user};
   my $code = $args{code} // sub { return 1; };
+
+  # my $start_time = Time::HiRes::gettimeofday();
+  # debug "db_guard: action=$action, user=", user_context($user), '@', $start_time;
   
   my $context = user_context($user);
   
@@ -25,6 +29,10 @@ sub db_guard {
     return wantarray ? (0, undef) : 0;
   };
   
+  # my $end_time = Time::HiRes::gettimeofday();
+  # my $duration_ms = ($end_time - $start_time) * 1000;
+  # debug "db_guard: action=$action, user=$context, duration=${duration_ms}ms";
+
   return wantarray ? (1, $result) : 1;
 }
 
