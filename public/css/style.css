@@ -228,3 +228,14 @@ ul.sidebar_list{
   }
 }
 #footer { background: lightgreen; }
+
+blockquote {
+    margin: 1rem 0;
+    padding: 0.75rem 1rem;
+    border-left: 5px solid var(--bs-primary);
+    background-color: rgba(13,110,253,.05);
+}
+
+blockquote p:last-child {
+    margin-bottom: 0;
+}
