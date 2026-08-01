@@ -52,20 +52,9 @@ sub _keyword_overview {
     itemtype => 'TechArticle',
     breadcrumbs => $breadcrumbs,
     authors           => MySite::Utils::graph_people(@articles),
+    datetime_to_human => \&MySite::Utils::datetime_to_human,
+    render_markdown => \&MySite::Utils::render_markdown,
   };
 }
-# template 'article/list' => {
-#     title    => 'MySite artikelen voor de categorie: ' . $category->title,
-#     meta_description => $category->meta_description || 'Welkom op MySite, een lijst van artikelen in de categorie: ' . $category->title,
-#     list_header      => "Artikelen in de categorie ".$category->title,
-#     category => $category,
-#     page_type => 'article_list',
-#     breadcrumbs => $breadcrumbs,
-#     list => \@articles,
-#     itemtype => 'TechArticle',
-#     datetime_to_human => \&datetime_to_human,
-#     render_markdown => \&render_markdown,
-#   };
-# }
 
 1;
