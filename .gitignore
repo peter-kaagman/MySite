@@ -12,3 +12,4 @@ logs/*
 public/images/*
 !public/images/.README
 .vscode/*
+nytprof/

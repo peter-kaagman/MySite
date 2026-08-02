@@ -783,6 +783,18 @@ DISTRIBUTIONS
       strict 0
       utf8 0
       warnings 0
+  Dancer2-Plugin-NYTProf-0.0101
+    pathname: G/GE/GEEKRUTH/Dancer2-Plugin-NYTProf-0.0101.tar.gz
+    provides:
+      Dancer2::Plugin::NYTProf 0.0101
+    requirements:
+      Dancer2::FileUtils 0
+      Dancer2::Plugin 0
+      Devel::NYTProf 0
+      Devel::NYTProf::Data 0
+      ExtUtils::MakeMaker 0
+      File::Which 0
+      File::stat 0
   Dancer2-Session-Memcached-0.007
     pathname: Y/YA/YANICK/Dancer2-Session-Memcached-0.007.tar.gz
     provides:
@@ -1328,6 +1340,29 @@ DISTRIBUTIONS
       ExtUtils::MakeMaker 0
       Sub::Exporter::Progressive 0.001011
       perl 5.006
+  Devel-NYTProf-6.15
+    pathname: J/JK/JKEENAN/Devel-NYTProf-6.15.tar.gz
+    provides:
+      Devel::NYTProf 6.15
+      Devel::NYTProf::Apache 6.15
+      Devel::NYTProf::Constants undef
+      Devel::NYTProf::Core 6.15
+      Devel::NYTProf::Data 6.15
+      Devel::NYTProf::FileHandle undef
+      Devel::NYTProf::FileInfo undef
+      Devel::NYTProf::ReadStream 6.15
+      Devel::NYTProf::Reader 6.15
+      Devel::NYTProf::Run undef
+      Devel::NYTProf::SubCallInfo undef
+      Devel::NYTProf::SubInfo undef
+      Devel::NYTProf::Util 6.15
+    requirements:
+      ExtUtils::MakeMaker 0
+      File::Which 1.09
+      Getopt::Long 0
+      JSON::MaybeXS 0
+      List::Util 0
+      XSLoader 0
   Devel-StackTrace-2.05
     pathname: D/DR/DROLSKY/Devel-StackTrace-2.05.tar.gz
     provides:

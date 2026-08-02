@@ -18,11 +18,24 @@ use Dotenv;
 use MySite::Category;
 use MySite::Keyword;
 use MySite::Hooks;
+use MySite::Profile;
 # Voor observability en metrics
 use MySite::Observability;
 use MySite::Observability::Store::Memcached;
 
-use MySite::Profile;
+# if (setting('environment') eq 'development') {
+#     debug "Development environment detected, enabling NYTProf profiling...";
+
+#     eval 'use Dancer2::Plugin::NYTProf';
+
+#     if ($@) {
+#         error "Failed to load Dancer2::Plugin::NYTProf: $@";
+#     }
+#     else {
+#         debug "Loaded Dancer2::Plugin::NYTProf version "
+#             . Dancer2::Plugin::NYTProf->VERSION;
+#     }
+# }
 
 use Log::Log4perl;
 # Manually initialize Log::Log4perl from config if not already done

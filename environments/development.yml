@@ -8,10 +8,13 @@ logger: "Console::Colored"
 # (debug, info, warning and error)
 log: "debug"
 
-
-
-
-
+plugins:
+    NYTProf:
+        enabled: 1
+        profiling_enabled: 1
+        # profdir: '/tmp/profiledata'
+        nytprofhtml_path: '/home/pkn/perl5/perlbrew/perls/perl-5.42.0/bin/nytprofhtml'
+        show_durations: 1
 
 # should Dancer2 show a stacktrace when an 5xx error is caught?
 # if set to yes, public/500.html will be ignored and either
