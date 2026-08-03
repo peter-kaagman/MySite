@@ -1,6 +1,7 @@
 package MySite::Hooks;
 
 use Dancer2 appname => 'MySite';
+use Dancer2::Plugin::DBIC;
 use Time::HiRes;
 
 use Data::UUID;
@@ -25,6 +26,69 @@ hook before_template_render => sub {
 
   # metrics
   var template_request_start_time => Time::HiRes::time();
+
+  # last 5 articles for sidebar
+  my $articles = schema->resultset('Article')->search(
+    { deleted_at => undef },
+    { order_by => { '-desc' => ['created'] }, rows => 5 }
+  );
+  $tokens->{recent_articles} = [ 
+    map { 
+      { 
+        title => $_->title, 
+        url => $_->url 
+      } 
+    } $articles->all 
+  ];
+
+  # Categories for sidebar with article count
+    my $categories = schema->resultset('Category')->search(
+        {},
+        { order_by => { '-desc' => ['created'] } }
+    );
+    $tokens->{categories} = [
+        map {
+            my $category = $_;
+            my $article_count = schema->resultset('Article')->search(
+                { categoryid => $category->id, deleted_at => undef }
+            )->count;
+            if ($article_count > 0) {
+                {
+                    title => $category->title,
+                    url => $category->url,
+                    article_count => $article_count,
+                }
+            } else {
+                ();
+            }
+        } $categories->all
+    ];
+
+  # Top 5 keywords for sidebar based on article count
+  my $keywords_rs = schema->resultset('Keyword')->search(
+    {
+      'articleid.deleted_at' => undef,
+    },
+    {
+      join => { article_keywords => 'articleid' },
+      columns => [qw/keyword_id title slug/],
+      '+select' => [ { count => { distinct => 'article_keywords.articleid' } } ],
+      '+as' => ['article_count'],
+      group_by => [qw/me.keyword_id me.title me.slug/],
+      order_by => { -desc => \[ 'COUNT(DISTINCT article_keywords.articleid)' ] },
+      rows => 5,
+    }
+  );
+  $tokens->{top_keywords} = [
+    map {
+      {
+        name => $_->title,
+        url => $_->url,
+        article_count => $_->get_column('article_count') + 0,
+      }
+    } $keywords_rs->all
+  ];
+
 };
 
 hook after_template_render => sub {

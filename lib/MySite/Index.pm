@@ -151,7 +151,7 @@ sub _index {
       'content'          => $content,
       'breadcrumbs'      => $breadcrumbs,
       'list'             => \@categories,
-      'page_type'        => 'list',
+      'page_type'        => 'article_list',
       'itemtype'          => 'DefinedTerm',
       'render_markdown'  => \&MySite::Utils::render_markdown,
       'allow_indexing' => 1,

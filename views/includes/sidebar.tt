@@ -1,22 +1,33 @@
-<div class='sidebar-top'>
-  <h3>Sidebar</h3>
-</div>
 
-<div class='sidebar_bottom'>
+
+<div class='sidebar_body'>
+
   <% IF user %>
     <ul class='sidebar_list'>
       <li>Welkom: <a href='/profile/<% user.slug %>'><% user.name %></a></li>
       <li>Je rol is: <% user.role %></li>
       <li><img src="<% user.avatar %>" width="100px"></li>
     </ul>
-    <h4>Menu</h4>
-    <ul class="sidebar_list">
-      <li><a href="/article/new">New article</a></li>
-      <li><a href='/user/logout'>LogOut</a></li>
-    </ul>
-  <% ELSE %>
-    <p>Er is niemand ingelogd, <a href='/page/login'>Login</a></p>
   <% END %>
+  <h3>Recente Artikelen</h3>
+  <ul class="sidebar_list">
+    <% FOR article IN recent_articles %>
+      <li><a href="<% article.url %>"><% article.title %></a></li>
+    <% END %>
+  </ul>
 
+  <h3>Categorieën</h3>
+  <ul class="sidebar_list">
+    <% FOR category IN categories %>
+      <li><a href="<% category.url %>"><% category.title %></a> (<% category.article_count %>)</li>
+    <% END %>
+  </ul>
+
+  <h3>Populaire Keywords</h3>
+  <ul class="sidebar_list">
+    <% FOR keyword IN top_keywords %>
+      <li><a href="<% keyword.url %>"><% keyword.name %></a> (<% keyword.article_count %>)</li>
+    <% END %>
+  </ul>
 
 </div>

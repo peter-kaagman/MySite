@@ -723,7 +723,7 @@ my $breadcrumbs = [
     },
     {
       name => 'Artikelen',
-      url  => "/articles",
+      url  => "/article/list",
     },
   ];
 
