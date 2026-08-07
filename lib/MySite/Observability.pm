@@ -55,6 +55,7 @@ sub event {
 
     if ($domain eq 'http') {
         $self->_handle_http_event(%event);
+        $self->_emit_loki(%event) if $self->loki_enabled;
     }
     elsif ($domain eq 'database') {
         $self->_handle_database_event(%event);
