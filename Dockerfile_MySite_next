@@ -53,6 +53,16 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 # Ensure direct JSON.pm users are available in the runtime image.
 RUN cpanm --notest JSON
 
+# Experimental cleanup: retain the runtime libraries used by copied Perl XS modules,
+# then remove only the seven development packages identified by the APT simulation.
+RUN apt-mark manual zlib1g libssl3t64 libcrypt1 libjpeg62-turbo \
+    && apt-get purge -y zlib1g-dev libssl-dev libc6-dev libc-dev-bin \
+       libcrypt-dev linux-libc-dev rpcsvc-proto \
+    && rm -rf /var/lib/apt/lists/* \
+    && find /usr/local/lib/perl5 -name '*.so' -type f -exec ldd {} \; > /tmp/linked-libraries.txt \
+    && if grep -F 'not found' /tmp/linked-libraries.txt; then exit 1; fi \
+    && rm -f /tmp/linked-libraries.txt
+
 # Copy application files
 COPY --chown=dancer:dancer . .
 
