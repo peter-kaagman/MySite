@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 30
     env:
       BASELINE_IMAGE: ghcr.io/peter-kaagman/mysite:v0.1.56
-      EXPECTED_IMAGE_ID: sha256:963160e49b5d12153afaf6e2efcb166d02e77aec56c26e40bf9afd4b1b1d2a0d
+      EXPECTED_REPO_DIGEST: ghcr.io/peter-kaagman/mysite@sha256:7a767e9aaacfb6186332c9448a397df26d100ddf91d3719bee8b70476ce466af
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,9 +34,9 @@ jobs:
           trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker pull --platform linux/amd64 "$BASELINE_IMAGE"
-          actual="$(docker image inspect --format '{{.Id}}' "$BASELINE_IMAGE")"
-          printf 'Tag: %s\nExpected: %s\nActual: %s\n' "$BASELINE_IMAGE" "$EXPECTED_IMAGE_ID" "$actual" | tee evidence/reference.txt
-          test "$actual" = "$EXPECTED_IMAGE_ID"
+          actual="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$BASELINE_IMAGE")"
+          printf 'Tag: %s\nExpected registry digest: %s\nActual registry digests:\n%s\n' "$BASELINE_IMAGE" "$EXPECTED_REPO_DIGEST" "$actual" | tee evidence/reference.txt
+          grep -Fx -- "$EXPECTED_REPO_DIGEST" <<< "$actual"
       - name: Inventory and smoke tests
         run: bash ci/container-baseline/baseline.sh "$BASELINE_IMAGE" evidence
       - name: Scan the exact local image
