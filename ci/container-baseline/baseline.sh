@@ -33,7 +33,11 @@ docker run --rm --network none --entrypoint sh "$image" -c '
   for p in perl plackup pandoc sqlite3 cpanm gcc make; do
     command -v "$p" || true
   done
-  find /usr/local/lib/perl5 -name "*.so" -type f -print -exec ldd {} \;
+  for lib in /usr/local/lib/perl5 /app/local/lib/perl5; do
+    if [ -d "$lib" ]; then
+      find "$lib" -name "*.so" -type f -print -exec ldd {} \;
+    fi
+  done
 ' > "$evidence/runtime-libraries.txt"
 
 docker network create --internal "$network"
