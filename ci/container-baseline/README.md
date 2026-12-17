@@ -1,6 +1,6 @@
 # MySite container baseline
 
-This experiment does not build, publish or deploy an image. It pulls v0.1.56, verifies the amd64 image configuration ID against the previous Hive Trivy report, and runs an offline (internal Docker network) smoke test with synthetic SQLite data and a disposable Memcached container. No production mounts, OAuth secrets or cluster access.
+This experiment does not build, publish or deploy an image. It pulls v0.1.56, verifies the registry digest against the previous Hive Trivy report (pulling linux/amd64), and runs an offline (internal Docker network) smoke test with synthetic SQLite data and a disposable Memcached container. No production mounts, OAuth secrets or cluster access.
 
 Artifacts: image identity/size, dpkg inventory, Perl configuration and installed distribution list (best effort), linked XS libraries, application logs, TAP results and Trivy JSON. Scanner and Memcached tags are not yet digest-pinned. Trivy database changes can affect findings between runs.
 
