@@ -1,0 +1,57 @@
+name: MySite container baseline
+on:
+  push:
+    branches:
+      - feature/container-refactoring
+    paths:
+      - '.github/workflows/container-baseline.yml'
+      - 'ci/container-baseline/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: mysite-container-baseline
+  cancel-in-progress: false
+jobs:
+  baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BASELINE_IMAGE: ghcr.io/peter-kaagman/mysite:v0.1.56
+      EXPECTED_IMAGE_ID: sha256:963160e49b5d12153afaf6e2efcb166d02e77aec56c26e40bf9afd4b1b1d2a0d
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pull and verify production reference (read only)
+        id: pull
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p evidence
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker pull --platform linux/amd64 "$BASELINE_IMAGE"
+          actual="$(docker image inspect --format '{{.Id}}' "$BASELINE_IMAGE")"
+          printf 'Tag: %s\nExpected: %s\nActual: %s\n' "$BASELINE_IMAGE" "$EXPECTED_IMAGE_ID" "$actual" | tee evidence/reference.txt
+          test "$actual" = "$EXPECTED_IMAGE_ID"
+      - name: Inventory and smoke tests
+        run: bash ci/container-baseline/baseline.sh "$BASELINE_IMAGE" evidence
+      - name: Scan the exact local image
+        if: always() && steps.pull.outcome == 'success'
+        run: |
+          docker save "$BASELINE_IMAGE" -o "$RUNNER_TEMP/mysite-baseline.tar"
+          docker run --rm -v "$RUNNER_TEMP/mysite-baseline.tar:/scan/image.tar:ro" \
+            -v "$PWD/evidence:/reports" aquasec/trivy:0.69.3 image \
+            --input /scan/image.tar --scanners vuln --format json --output /reports/trivy.json --timeout 10m
+          rm -f "$RUNNER_TEMP/mysite-baseline.tar"
+      - name: Retain evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysite-baseline-${{ github.run_id }}
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: error
