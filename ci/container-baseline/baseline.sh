@@ -48,12 +48,14 @@ docker run -d --name "$app" --network "$network" \
   -v "$repo/ci/container-baseline:/ci:ro" -v "$repo/t:/app/t:ro" "$image"
 ready=0
 for attempt in $(seq 1 30); do
-  if docker exec "$app" perl -MLWP::Simple -e 'exit defined(get("http://127.0.0.1:5000/health")) ? 0 : 1'; then
+  if docker exec "$app" perl -MLWP::Simple -e 'exit(defined(get("http://127.0.0.1:5000/health")) ? 0 : 1);'; then
     ready=1
     break
   fi
   sleep 2
 done
-test "$ready" = 1 || { echo "MySite did not become ready"; exit 1; }
-docker exec "$app" perl /ci/smoke.pl | tee "$evidence/smoke.tap"
-docker exec "$app" prove /app/t/003_article_jsonld.t | tee "$evidence/jsonld.tap"
+test "$ready" = 1 || { echo "MySite did not become ready"; docker logs "$app" --tail 60 || true; exit 1; }
+status=0
+docker exec "$app" perl /ci/smoke.pl | tee "$evidence/smoke.tap" || status=1
+docker exec "$app" prove /app/t/003_article_jsonld.t | tee "$evidence/jsonld.tap" || status=1
+exit "$status"
