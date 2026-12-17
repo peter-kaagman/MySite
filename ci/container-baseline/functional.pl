@@ -102,7 +102,7 @@ is($view->code, 200, 'new article renders over HTTP');
 my $html = $view->decoded_content;
 like($html, qr{café en €}, 'Unicode preserved in HTML');
 like($html, qr{<strong>CI bold</strong>}, 'Markdown bold');
-like($html, qr{<a\b[^>]*target="_blank"[^>]*>Fixture link</a>}, 'link attributes preserved');
+like($html, qr{<a\b(?=[^>]*\bhref="https://example\.invalid")(?=[^>]*\btarget="_blank")[^>]*>\s*Fixture\s+link\s*</a>}, 'link attributes preserved');
 like($html, qr{<table\b}, 'Markdown table');
 like($html, qr{class="[^"]*sourceCode}, 'highlighted code block');
 like($html, qr{<pre class="mermaid">.*?A --> B.*?</pre>}s, 'Mermaid post-processing');
