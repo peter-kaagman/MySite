@@ -1,0 +1,113 @@
+name: MySite clean runtime experiment
+on:
+  push:
+    branches:
+      - feature/container-refactoring
+    paths:
+      - 'Dockerfile_MySite_clean'
+      - '.github/workflows/container-clean-runtime.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mysite-clean-runtime-experiment
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve shared Perl bases and clean Debian base
+        id: bases
+        run: |
+          docker pull --platform linux/amd64 perl:5.40
+          docker pull --platform linux/amd64 perl:5.40-slim
+          docker pull --platform linux/amd64 debian:trixie-slim
+          builder="$(docker image inspect --format '{{index .RepoDigests 0}}' perl:5.40)"
+          runtime="$(docker image inspect --format '{{index .RepoDigests 0}}' perl:5.40-slim)"
+          debian="$(docker image inspect --format '{{index .RepoDigests 0}}' debian:trixie-slim)"
+          printf 'builder=%s\nruntime=%s\ndebian=%s\n' "$builder" "$runtime" "$debian" | tee "$RUNNER_TEMP/mysite-bases.txt"
+          for variant in reference candidate; do
+            source=Dockerfile_MySite_next
+            if [ "$variant" = candidate ]; then source=Dockerfile_MySite_clean; fi
+            sed -e "s|^FROM perl:5.40 AS builder$|FROM $builder AS builder|" \
+                -e "s|^FROM perl:5.40-slim$|FROM $runtime|" \
+                -e "s|^FROM perl:5.40-slim AS perl-runtime$|FROM $runtime AS perl-runtime|" \
+                -e "s|^FROM debian:trixie-slim$|FROM $debian|" \
+                "$source" > "$RUNNER_TEMP/mysite-$variant.Dockerfile"
+          done
+      - name: Build working Carton reference
+        id: reference
+        run: docker build --platform linux/amd64 --progress plain -f "$RUNNER_TEMP/mysite-reference.Dockerfile" -t mysite-experiment:reference .
+      - name: Build candidate
+        id: candidate
+        run: docker build --platform linux/amd64 --progress plain -f "$RUNNER_TEMP/mysite-candidate.Dockerfile" -t mysite-experiment:candidate .
+      - name: Test working Carton reference
+        if: always() && steps.reference.outcome == 'success'
+        run: bash ci/container-baseline/baseline.sh mysite-experiment:reference evidence/reference
+      - name: Test candidate
+        if: always() && steps.candidate.outcome == 'success'
+        run: bash ci/container-baseline/baseline.sh mysite-experiment:candidate evidence/candidate
+      - name: Compare Perl distribution inventories
+        if: always() && steps.reference.outcome == 'success' && steps.candidate.outcome == 'success'
+        run: |
+          diff -u evidence/reference/perl-distributions.txt evidence/candidate/perl-distributions.txt
+      - name: Scan and compare both local images
+        if: always() && steps.reference.outcome == 'success' && steps.candidate.outcome == 'success'
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/reference evidence/candidate
+          docker volume create mysite-trivy-experiment
+          trap 'rm -f "$RUNNER_TEMP/mysite-experiment.tar"; docker volume rm mysite-trivy-experiment >/dev/null 2>&1 || true' EXIT
+          for variant in reference candidate; do
+            docker save mysite-experiment:"$variant" -o "$RUNNER_TEMP/mysite-experiment.tar"
+            extra=()
+            if [ "$variant" = candidate ]; then extra+=(--skip-db-update); fi
+            docker run --rm -v "$RUNNER_TEMP/mysite-experiment.tar:/scan/image.tar:ro" \
+              -v "$PWD/evidence/$variant:/reports" \
+              -v mysite-trivy-experiment:/root/.cache/trivy aquasec/trivy:0.69.3 image \
+              --input /scan/image.tar --scanners vuln --format json --output /reports/trivy.json \
+              --timeout 10m "${extra[@]}"
+            rm -f "$RUNNER_TEMP/mysite-experiment.tar"
+          done
+          python - <<'PY' | tee evidence/comparison.txt
+          import collections, json, pathlib, subprocess
+          root = pathlib.Path('evidence')
+          packages = {}
+          print('| Metric | Reference | Candidate |')
+          print('|---|---:|---:|')
+          rows = {}
+          for variant in ('reference', 'candidate'):
+              p = root / variant
+              data = json.loads((p / 'trivy.json').read_text())
+              findings = [v for r in data.get('Results', []) for v in r.get('Vulnerabilities') or []]
+              counts = collections.Counter(v['Severity'] for v in findings)
+              size = int(subprocess.check_output(['docker','image','inspect','--format','{{.Size}}',f'mysite-experiment:{variant}']))
+              package_file = p / 'debian-packages.txt'
+              packages[variant] = {line.split()[0] for line in package_file.read_text().splitlines() if line.strip()} if package_file.exists() else None
+              rows[variant] = {'Image bytes': size, 'Debian packages': len(packages[variant]) if packages[variant] is not None else 'unavailable', 'Findings': len(findings), 'Unique IDs': len({v['VulnerabilityID'] for v in findings}), **{s: counts[s] for s in ('CRITICAL','HIGH','MEDIUM','LOW','UNKNOWN')}}
+          for key in rows['reference']:
+              print(f"| {key} | {rows['reference'][key]} | {rows['candidate'][key]} |")
+          if all(p is not None for p in packages.values()):
+              print('\nRemoved packages:')
+              for p in sorted(packages['reference'] - packages['candidate']): print(p)
+              print('\nAdded packages:')
+              for p in sorted(packages['candidate'] - packages['reference']): print(p)
+          PY
+          cat evidence/comparison.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain evidence
+        if: always()
+        run: |
+          mkdir -p evidence
+          if [ -f "$RUNNER_TEMP/mysite-bases.txt" ]; then cp "$RUNNER_TEMP/mysite-bases.txt" evidence/base-digests.txt; fi
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysite-clean-runtime-${{ github.run_id }}
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: warn
