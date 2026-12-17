@@ -6,7 +6,7 @@
       "@type": "WebSite",
       "@id": "<% base_url %>/#website",
       "name": "MySite",
-      "url": "<% base_url %>/",
+      "url": "<% base_url %>/"
     },
     {
       "@type": "Person",
@@ -44,19 +44,19 @@
       },
       "author": {
         "@id": "<% base_url %>/profile/<% article.authorid.name %>#person"
-      },
+      }
       <% IF article.keywords %>
-      "keywords": [
+      , "keywords": [
         <% FOREACH keyword IN article.keywords %>
           "<% keyword.title %>" <% UNLESS loop.last %>,<% END %>
         <% END %>
-      ],
+      ]
       <% END %>
       <% IF latest_content.created %>
-        "dateModified": "<% datetime_to_machine(latest_content.created) %>",
+        , "dateModified": "<% datetime_to_machine(latest_content.created) %>"
       <% END %>
       <% IF article.created %>
-        "datePublished": "<% datetime_to_machine(article.created) %>"
+        , "datePublished": "<% datetime_to_machine(article.created) %>"
       <% END %>
     }
 
