@@ -117,3 +117,68 @@ SHA-256 of assessed inputs and loaded source files (retained in inspection logs)
   Store any future VEX statements with precise affected product/version scope
   and supporting evidence. If assumptions change, revert the corresponding
   decision to `under_investigation` until reviewed.
+
+## IO::Socket::SSL 2.098 — assessed 2026-12-17
+
+**Scope:** same round-two candidate and snapshot hashes as the Net::Server
+assessment above; Linux amd64, UID/GID 1000, IO::Socket::SSL 2.098. MySite uses
+outbound HTTPS through LWP::UserAgent for OAuth token and userinfo requests.
+Inbound TLS termination at the gateway is not the reason for this decision.
+
+**Decision:** both reported advisories are `not_affected` for the assessed
+candidate and configuration. The vulnerable function is present, but updating
+the installed Public Suffix List is not part of the application request path,
+and the updater's own file-write prerequisite is not met.
+
+### Evidence
+
+- [CPAN Security Group's disclosure](https://www.openwall.com/lists/oss-security/2026/11/17/33);
+  both CVEs concern `IO::Socket::SSL::PublicSuffix::update_self_from_url`.
+  No fixed distribution version was reported in our round-two audit; an
+  upstream patch exists.
+- [IO::Socket::SSL 2.098 source, PublicSuffix.pm](https://github.com/noxxi/p5-io-socket-ssl/blob/2.098/lib/IO/Socket/SSL/PublicSuffix.pm):
+  the updater explicitly rejects an unwritable module file before fetching
+  a list; normal `default` initialization reads the built-in data instead.
+  [SSL.pm](https://github.com/noxxi/p5-io-socket-ssl/blob/2.098/lib/IO/Socket/SSL.pm)
+  uses the default public suffix data in hostname verification.
+- MySite `lib/MySite/User.pm` uses LWP::UserAgent for OAuth; `config.yml`
+  defines HTTPS provider endpoints. The reviewed production configuration
+  does not invoke the updater.
+- [Runtime inspection](https://github.com/peter-kaagman/MySite/actions/runs/50173706736)
+  at commit `3e21a92724d3d81ccfd323cb3856e9bcf0aea2b4`: passed. Rebuilt
+  the round-two snapshot with the same base digests; manifest hashes match
+  the preceding assessment.
+
+| ID | Runtime evidence |
+|---|---|
+| S1 | UID/GID 1000, no root group, installed IO::Socket::SSL 2.098. |
+| S2 | Loaded `/app/local/lib/perl5/IO/Socket/SSL/PublicSuffix.pm`: owner 0, group 0, mode 0444, effective writable check false. |
+| S3 | No literal updater reference in the application lib/bin/config/environment files. Search of the installed local dependency tree and executables found only the PublicSuffix module itself. |
+| S4 | Built-in suffix lookup for a known domain succeeded without a network connection. |
+| S5 | An isolated LWP HTTPS request using a fixture certificate and explicit trust succeeded for its correct hostname, while the wrong hostname was rejected explicitly by hostname verification. A test-only guard would fail if the updater was invoked during these requests. |
+
+PublicSuffix.pm SHA-256:
+`2ebb05d1aa15648f93e4f52f0a6a8a8e2a7d453be4b772b6194ef6d2125536a9`.
+
+### Individual decisions
+
+| CVE | Scanner severity | Required vulnerable feature | Decision rationale / evidence | Status |
+|---|---|---|---|---|
+| CVE-2026-129891 | High | Updater fetching and persisting an attacker-influenced public suffix list | No updater call in the reviewed application path; built-in list used; updater cannot write its installed source as runtime user. S1–S5. | not_affected |
+| CVE-2026-129892 | Critical | Updater rewriting its Perl module with untrusted list content | Same absent updater path and unsatisfied file-write prerequisite. S1–S5. | not_affected |
+
+These decisions do not claim that all certificate-validation or OAuth flows
+are secure. The TLS fixture did not contact Google/GitHub, use real credentials,
+or execute the vulnerable updater. The inspection ran in a disposable candidate,
+not the live pod; the source-reference search does not prove that dynamic
+invocation is impossible. The permissions check applies to the actual installed
+file, not to an arbitrary attacker with pre-existing filesystem control.
+
+### Maintenance and re-evaluation
+
+Reconsider if the snapshot or module source changes, the runtime identity or
+filesystem permissions change, any startup/maintenance/build script starts
+refreshing the PSL via the updater, or TLS/client configuration changes.
+Verify the final released candidate and deployed workload match the assessed
+assumptions. Follow upstream releases for a permanent fix; do not suppress
+the original scanner findings automatically.
