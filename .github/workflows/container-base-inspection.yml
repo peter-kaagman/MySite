@@ -36,7 +36,7 @@ jobs:
             echo "=== $variant: $image ==="
             docker run --rm --network none --user 0 --entrypoint sh "$image" -c '
               echo "=== Installed packages and dependency fields ==="
-              dpkg-query -W -f="${Package}\t${Version}\t${Depends}\t${Pre-Depends}\n"
+              dpkg-query -W -f="\${Package}\t\${Version}\t\${Depends}\t\${Pre-Depends}\n"
               echo "=== Installed reverse dependencies ==="
               for p in linux-libc-dev libc6-dev libc-dev-bin zlib1g-dev libssl-dev libjpeg-dev; do
                 echo "=== $p ==="
@@ -47,7 +47,7 @@ jobs:
               echo "=== SIMULATION: purge development packages ==="
               set --
               for p in zlib1g-dev libssl-dev libjpeg-dev; do
-                if dpkg-query -W -f="${db:Status-Status}" "$p" 2>/dev/null | grep -qx installed; then
+                if dpkg-query -W -f="\${db:Status-Status}" "$p" 2>/dev/null | grep -qx installed; then
                   set -- "$@" "$p"
                 fi
               done
