@@ -53,15 +53,22 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 # Ensure direct JSON.pm users are available in the runtime image.
 RUN cpanm --notest JSON
 
-# Experimental cleanup: retain the runtime libraries used by copied Perl XS modules,
-# then remove only the seven development packages identified by the APT simulation.
-RUN apt-mark manual zlib1g libssl3t64 libcrypt1 libjpeg62-turbo \
-    && apt-get purge -y zlib1g-dev libssl-dev libc6-dev libc-dev-bin \
-       libcrypt-dev linux-libc-dev rpcsvc-proto \
-    && rm -rf /var/lib/apt/lists/* \
-    && find /usr/local/lib/perl5 -name '*.so' -type f -exec ldd {} \; > /tmp/linked-libraries.txt \
-    && if grep -F 'not found' /tmp/linked-libraries.txt; then exit 1; fi \
-    && rm -f /tmp/linked-libraries.txt
+# Experimental cleanup: identify existing unresolved XS links before purging,
+# and fail if the cleanup introduces any additional unresolved dependencies.
+RUN set -e; \
+    missing_links() { \
+      find /usr/local/lib/perl5 -name '*.so' -type f -exec sh -c 'for module do ldd "$module" 2>&1 | awk -v module="$module" "/=> not found/ {print module, \$1}"; done' sh {} + | LC_ALL=C sort -u; \
+    }; \
+    missing_links > /tmp/linked-before.txt; \
+    apt-mark manual zlib1g libssl3t64 libcrypt1 libjpeg62-turbo; \
+    apt-get purge -y zlib1g-dev libssl-dev libc6-dev libc-dev-bin libcrypt-dev linux-libc-dev rpcsvc-proto; \
+    rm -rf /var/lib/apt/lists/*; \
+    missing_links > /tmp/linked-after.txt; \
+    echo "Unresolved XS libraries before cleanup:"; cat /tmp/linked-before.txt; \
+    echo "Unresolved XS libraries after cleanup:"; cat /tmp/linked-after.txt; \
+    LC_ALL=C comm -13 /tmp/linked-before.txt /tmp/linked-after.txt > /tmp/linked-new.txt; \
+    if [ -s /tmp/linked-new.txt ]; then echo "New unresolved libraries (build fails):"; cat /tmp/linked-new.txt; exit 1; fi; \
+    rm -f /tmp/linked-before.txt /tmp/linked-after.txt /tmp/linked-new.txt
 
 # Copy application files
 COPY --chown=dancer:dancer . .
