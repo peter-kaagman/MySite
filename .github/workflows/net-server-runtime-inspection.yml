@@ -1,0 +1,198 @@
+name: MySite Net-Server runtime inspection
+on:
+  push:
+    branches:
+      - feature/container-refactoring
+    paths:
+      - '.github/workflows/net-server-runtime-inspection.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve tested round-two manifests
+        uses: actions/download-artifact@v4
+        with:
+          name: mysite-cpan-update-round2
+          run-id: 50145280879
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/cpan-round-two
+      - name: Rebuild the tested candidate from the locked manifests
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/candidate" evidence/net-server
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/candidate"
+          cp "$RUNNER_TEMP/cpan-round-two/after/"cpanfile{,.snapshot} "$RUNNER_TEMP/candidate/"
+          cp "$RUNNER_TEMP/cpan-round-two/base-digests.txt" evidence/net-server/
+          sha256sum "$RUNNER_TEMP/candidate/"cpanfile{,.snapshot} | tee evidence/net-server/manifests.sha256
+          mapfile -t bases < evidence/net-server/base-digests.txt
+          test "${#bases[@]}" -eq 3
+          for image in "${bases[@]}"; do
+            [[ "$image" =~ @sha256:[0-9a-f]{64}$ ]]
+            docker pull --platform linux/amd64 "$image"
+          done
+          sed -e "s|^FROM perl:5.40 AS builder$|FROM ${bases[0]} AS builder|" \
+              -e "s|^FROM perl:5.40-slim AS perl-runtime$|FROM ${bases[1]} AS perl-runtime|" \
+              -e "s|^FROM debian:trixie-slim$|FROM ${bases[2]}|" \
+              Dockerfile_MySite_clean > "$RUNNER_TEMP/clean.Dockerfile"
+          docker build --platform linux/amd64 --progress plain -f "$RUNNER_TEMP/clean.Dockerfile" -t mysite-experiment:net-server-inspection "$RUNNER_TEMP/candidate"
+      - name: Prepare read-only runtime instrumentation
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/inspection"
+          cat > "$RUNNER_TEMP/inspection/NetServerInspection.pm" <<'PERL'
+          package NetServerInspection;
+          use strict;
+          use warnings;
+          use B ();
+          use Module::Metadata ();
+          use Digest::SHA ();
+          require Starman::Server;
+
+          sub owner {
+              my ($code) = @_;
+              my $gv = B::svref_2object($code)->GV;
+              return $gv->STASH->NAME . '::' . $gv->NAME;
+          }
+
+          sub check {
+              my ($ok, $label) = @_;
+              unless ($ok) {
+                  warn "NETSERVER_INSPECTION_FAIL $label\n";
+                  die "Runtime inspection check failed: $label\n";
+              }
+              warn "NETSERVER_INSPECTION_OK $label\n";
+          }
+
+          sub module_evidence {
+              my ($phase) = @_;
+              my @active = sort grep { m{^(?:Net/Server|Starman)(?:/|\.pm$)} } keys %INC;
+              warn "NETSERVER_EVIDENCE $phase modules=" . join(',', @active) . "\n";
+              my @unexpected = grep { m{^Net/Server/(?:HTTP|PSGI|Thread|Proto/(?:SSL|SSLEAY))\.pm$} } @active;
+              check(!@unexpected, "$phase unused server implementations not loaded");
+          }
+
+          my $original_run = Starman::Server->can('run');
+          my $original_pre_loop = Starman::Server->can('pre_loop_hook');
+          my $original_post_request = Starman::Server->can('post_process_request_hook');
+          my $request_owner = owner(Starman::Server->can('process_request'));
+          my $headers_owner = owner(Starman::Server->can('_read_headers'));
+          my $seen_request = 0;
+
+          {
+              no warnings 'redefine';
+              *Starman::Server::run = sub {
+                  my ($self, $app, $options) = @_;
+                  warn "NETSERVER_EVIDENCE startup uid=$< euid=$> gid=$( egid=$)\n";
+                  check($< == 1000 && $> == 1000, 'unprivileged from initial server startup');
+                  check(!grep({ $_ == 0 } split(/\s+/, "$(" . " " . "$)")), 'no root group at startup');
+                  check($self->isa('Net::Server::PreFork'), 'uses Prefork');
+                  check($request_owner eq 'Starman::Server::process_request', 'Starman owns request handler');
+                  check($headers_owner eq 'Starman::Server::_read_headers', 'Starman owns HTTP header reader');
+                  my $version = Module::Metadata->new_from_module('Starman')->version;
+                  warn "NETSERVER_EVIDENCE Starman=$version Net::Server=$Net::Server::VERSION\n";
+                  check("$version" eq '0.4019' && $Net::Server::VERSION eq '2.017', 'assessed versions');
+                  check(!$options->{ssl} && !$options->{net_server_args}, 'no TLS or custom Net::Server configuration arguments');
+                  goto &$original_run;
+              };
+              *Starman::Server::pre_loop_hook = sub {
+                  my ($self) = @_;
+                  my $cfg = $self->{server};
+                  my @proto = map { $_->NS_proto } @{$cfg->{sock} || []};
+                  warn "NETSERVER_EVIDENCE listening=" . join(',', @proto) .
+                       " serialize=" . ($cfg->{serialize} // 'unset') .
+                       " chroot=" . ($cfg->{chroot} ? 'set' : 'unset') .
+                       " lock_file=" . ($cfg->{lock_file} ? 'set' : 'unset') . "\n";
+                  check(@proto && !grep({ uc($_) ne 'TCP' } @proto), 'TCP only');
+                  check($< == 1000 && $> == 1000, 'still unprivileged after bind');
+                  check(!grep({ $_ == 0 } split(/\s+/, "$(" . " " . "$)")), 'no root group after bind');
+                  check(!$cfg->{chroot}, 'no application-level chroot');
+                  for my $field (qw(allow deny cidr_allow cidr_deny)) {
+                      check(!defined($cfg->{$field}) || (ref($cfg->{$field}) eq 'ARRAY' && !@{$cfg->{$field}}), "no $field rules");
+                  }
+                  check(($cfg->{serialize} // '') eq 'none', 'no flock accept serialization');
+                  module_evidence('pre_loop');
+                  for my $file (qw(Starman/Server.pm Net/Server.pm Net/Server/PreFork.pm Net/Server/Proto/TCP.pm)) {
+                      next unless $INC{$file};
+                      open my $fh, '<:raw', $INC{$file} or die "Cannot open loaded module $file: $!";
+                      my $sha = Digest::SHA->new(256)->addfile($fh)->hexdigest;
+                      close $fh;
+                      warn "NETSERVER_EVIDENCE sha256 $sha $file\n";
+                  }
+                  goto &$original_pre_loop;
+              };
+              *Starman::Server::post_process_request_hook = sub {
+                  if (!$seen_request++) {
+                      module_evidence('after_request');
+                      warn "NETSERVER_EVIDENCE request completed in PID $$\n";
+                  }
+                  goto &$original_post_request;
+              };
+          }
+          1;
+          PERL
+          # Instrument a temporary copy of the test launcher, not the application or image.
+          # The production command stays unchanged; only the test container gets PERL5OPT.
+          python - "$RUNNER_TEMP/baseline-inspection.sh" <<'PY'
+          import pathlib, sys
+          source = pathlib.Path("ci/container-baseline/baseline.sh").read_text()
+          target = 'docker run -d --name "$app" --network "$network"'
+          assert source.count(target) == 1
+          extra = """extra+=(-e PERL5OPT=-MNetServerInspection
+            -e PERL5LIB=/inspection:/app/local/lib/perl5
+            -v "$RUNNER_TEMP/inspection:/inspection:ro")
+          """
+          pathlib.Path(sys.argv[1]).write_text(source.replace(target, extra + "\n" + target))
+          PY
+      - name: Inspect the real application during regression tests
+        id: regression
+        run: MYSITE_FUNCTIONAL_TESTS=1 bash "$RUNNER_TEMP/baseline-inspection.sh" mysite-experiment:net-server-inspection evidence/net-server/regression
+      - name: Verify runtime evidence
+        if: always() && steps.regression.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          log=evidence/net-server/regression/app.log
+          grep -E 'NETSERVER_(EVIDENCE|INSPECTION_)' "$log" | tee evidence/net-server/runtime-inspection.txt
+          if grep -q NETSERVER_INSPECTION_FAIL "$log"; then exit 1; fi
+          for marker in \
+            'unprivileged from initial server startup' \
+            'no root group at startup' \
+            'assessed versions' \
+            'uses Prefork' \
+            'Starman owns request handler' \
+            'Starman owns HTTP header reader' \
+            'no TLS or custom Net::Server configuration arguments' \
+            'TCP only' \
+            'still unprivileged after bind' \
+            'no root group after bind' \
+            'no application-level chroot' \
+            'no allow rules' 'no deny rules' 'no cidr_allow rules' 'no cidr_deny rules' \
+            'no flock accept serialization' \
+            'pre_loop unused server implementations not loaded' \
+            'after_request unused server implementations not loaded'; do
+            grep -Fq "NETSERVER_INSPECTION_OK $marker" "$log"
+          done
+          grep -q 'NETSERVER_EVIDENCE request completed' "$log"
+          {
+            echo '## Net::Server runtime inspection'
+            echo 'Static assessment is supported by observed server configuration and representative functional tests.'
+            echo 'No exploit payloads were sent. Evidence applies only to these versions and this configuration.'
+            echo '~~~'
+            cat evidence/net-server/runtime-inspection.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain inspection evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysite-net-server-runtime-inspection
+          path: evidence/net-server/
+          if-no-files-found: warn
+          retention-days: 30
