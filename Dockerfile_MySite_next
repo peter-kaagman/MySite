@@ -17,9 +17,16 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-# Copy cpanfile and install Perl dependencies
+# Install build-only dependency manager; do not copy it to production.
+RUN cpanm --notest Carton@v1.0.35
+
+# Use the version-controlled Carton snapshot, not a fresh CPAN resolution.
 COPY cpanfile cpanfile.snapshot ./
-RUN cpanm --installdeps --notest .
+RUN sha256sum cpanfile.snapshot > /tmp/mysite-snapshot.sha256 && \
+    carton install --deployment --without develop && \
+    sha256sum -c /tmp/mysite-snapshot.sha256 && \
+    test -x /app/local/bin/plackup && \
+    rm /tmp/mysite-snapshot.sha256
 
 # Copy application code
 COPY . .
@@ -46,18 +53,20 @@ RUN useradd -m -u 1000 dancer && \
 
 WORKDIR /app
 
-# Copy Perl modules from builder
-COPY --from=builder /usr/local/lib/perl5 /usr/local/lib/perl5
-COPY --from=builder /usr/local/bin /usr/local/bin
+# Copy only the application's Carton dependency tree from the builder.
+COPY --from=builder /app/local /app/local
+ENV PERL5LIB=/app/local/lib/perl5
+ENV PATH="/app/local/bin:${PATH}"
 
-# Ensure direct JSON.pm users are available in the runtime image.
-RUN cpanm --notest JSON
+# Confirm JSON is provided by the locked application tree.
+RUN perl -MJSON -e 'die "JSON is outside Carton local tree" unless $INC{"JSON.pm"} =~ m{^/app/local/}; print "JSON $JSON::VERSION\n"'
+
 
 # Experimental cleanup: identify existing unresolved XS links before purging,
 # and fail if the cleanup introduces any additional unresolved dependencies.
 RUN set -e; \
     missing_links() { \
-      find /usr/local/lib/perl5 -name '*.so' -type f -exec sh -c 'for module do ldd "$module" 2>&1 | awk -v module="$module" "/=> not found/ {print module, \$1}"; done' sh {} + | LC_ALL=C sort -u; \
+      find /usr/local/lib/perl5 /app/local/lib/perl5 -name '*.so' -type f -exec sh -c 'for module do ldd "$module" 2>&1 | awk -v module="$module" "/=> not found/ {print module, \$1}"; done' sh {} + | LC_ALL=C sort -u; \
     }; \
     missing_links > /tmp/linked-before.txt; \
     apt-mark manual zlib1g libssl3t64 libcrypt1 libjpeg62-turbo; \
