@@ -1,0 +1,67 @@
+name: MySite functional regression experiment
+on:
+  push:
+    branches:
+      - feature/container-refactoring
+    paths:
+      - 'Dockerfile_MySite_clean'
+      - 'ci/container-baseline/**'
+      - '.github/workflows/container-functional.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mysite-functional-experiment
+  cancel-in-progress: false
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve shared Perl bases and clean Debian base
+        id: bases
+        run: |
+          docker pull --platform linux/amd64 perl:5.40
+          docker pull --platform linux/amd64 perl:5.40-slim
+          docker pull --platform linux/amd64 debian:trixie-slim
+          builder="$(docker image inspect --format '{{index .RepoDigests 0}}' perl:5.40)"
+          runtime="$(docker image inspect --format '{{index .RepoDigests 0}}' perl:5.40-slim)"
+          debian="$(docker image inspect --format '{{index .RepoDigests 0}}' debian:trixie-slim)"
+          printf 'builder=%s\nruntime=%s\ndebian=%s\n' "$builder" "$runtime" "$debian" | tee "$RUNNER_TEMP/mysite-bases.txt"
+          for variant in reference candidate; do
+            source=Dockerfile_MySite
+            if [ "$variant" = candidate ]; then source=Dockerfile_MySite_clean; fi
+            sed -e "s|^FROM perl:5.40 AS builder$|FROM $builder AS builder|" \
+                -e "s|^FROM perl:5.40-slim$|FROM $runtime|" \
+                -e "s|^FROM perl:5.40-slim AS perl-runtime$|FROM $runtime AS perl-runtime|" \
+                -e "s|^FROM debian:trixie-slim$|FROM $debian|" \
+                "$source" > "$RUNNER_TEMP/mysite-$variant.Dockerfile"
+          done
+      - name: Build original reference
+        id: reference
+        run: docker build --platform linux/amd64 --progress plain -f "$RUNNER_TEMP/mysite-reference.Dockerfile" -t mysite-experiment:reference .
+      - name: Build candidate
+        id: candidate
+        run: docker build --platform linux/amd64 --progress plain -f "$RUNNER_TEMP/mysite-candidate.Dockerfile" -t mysite-experiment:candidate .
+      - name: Test original reference
+        if: always() && steps.reference.outcome == 'success'
+        run: MYSITE_FUNCTIONAL_TESTS=1 bash ci/container-baseline/baseline.sh mysite-experiment:reference evidence/reference
+      - name: Test candidate
+        if: always() && steps.candidate.outcome == 'success'
+        run: MYSITE_FUNCTIONAL_TESTS=1 bash ci/container-baseline/baseline.sh mysite-experiment:candidate evidence/candidate
+      - name: Retain evidence
+        if: always()
+        run: |
+          mkdir -p evidence
+          if [ -f "$RUNNER_TEMP/mysite-bases.txt" ]; then cp "$RUNNER_TEMP/mysite-bases.txt" evidence/base-digests.txt; fi
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysite-functional-experiment
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: warn
