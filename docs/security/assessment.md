@@ -384,3 +384,66 @@ and rerunning the audit. Do not retain old pins indefinitely or replace
 the interpreter's bundled files in place. File::Temp and the remaining
 interpreter advisory, and the conflicting Storable audit evidence, still
 require separate assessment.
+
+## File::Temp 0.2312 — assessed 2026-12-18
+
+**Decision:** CVE-2011-4116 is `not_affected` for the tested candidate's
+observed execution paths and default safety-level configuration, subject
+to final-candidate and deployed-configuration revalidation. File::Temp
+itself is required by the observed multipart request processing and
+must not be removed. This is not a fix to File::Temp.
+
+- [Debian security tracker](https://security-tracker.debian.org/tracker/CVE-2011-4116)
+  and [Red Hat advisory](https://access.redhat.com/security/cve/cve-2011-4116)
+  identify the affected function as `_is_safe`, with incorrect symlink
+  handling. The
+  [upstream issue](https://github.com/Perl-Toolchain-Gang/File-Temp/issues/14)
+  is linked by Debian; no fixed version was available in the reviewed
+  audit.
+- [Runtime inspection run 50273866333](https://github.com/peter-kaagman/MySite/actions/runs/50273866333),
+  commit `cbd2fddebe5ed7509a17dbdbbd0fd25f4815f45d`, passed. Evidence
+  artifact `mysite-file-temp-runtime`, ID 17217006811.
+- The server used the preceding core-upgrade candidate lock and pinned
+  bases. The instrumented server passed all 122 regression assertions.
+  The debugger's separate positive control observed both tempfile calls
+  and `_is_safe` after selecting MEDIUM in its disposable test process.
+
+| Observation | Result |
+|---|---|
+| Installed module | File::Temp 0.2312, /usr/local/lib/perl5/5.44.0/File/Temp.pm |
+| UID/GID (effective and real) | 1000/1000 |
+| Default safe level | STANDARD (0) |
+| Default temporary directory | /tmp, owner/group 0/0, mode 1777 |
+| Startup File::Temp subroutine calls | 27 |
+| Request-phase File::Temp subroutine calls | 42 |
+| tempfile calls (HTTP::MultiPartParser) | 2 |
+| tempdir calls (HTTP::Entity::Parser::MultiPart) | 2 |
+| safe_level getter calls | 8 |
+| safe_level setter calls | 0 |
+| _is_safe / _is_verysafe calls | 0 |
+
+Source inspection identified the safety checks in the installed module;
+the normal STANDARD level does not invoke those enhanced checks during
+temporary file creation. The absence of observed calls is not an argument
+for removing ordinary temporary-file handling or a guarantee against
+other temporary-file vulnerabilities. The probe did not inject exploit
+payloads, and representative requests do not establish exhaustive
+reachability. Directory ownership/mode alone does not establish safety
+against arbitrary local adversaries.
+
+### Reproducibility
+
+| Item | SHA-256 |
+|---|---|
+| cpanfile | `da5d476aaa40a060795599fc28dc47c04823962552b958a507871466f7a02e13` |
+| cpanfile.snapshot | `3f3ddfb71e4526f8daf3ef7682f6454d19163da54f8c509eea529036312296f5` |
+| File/Temp.pm | `4de2c2ca6b92324451e0a334a2f7e25ed36e38b3b9305e355870b85d047b1b29` |
+
+### Maintenance and re-evaluation
+
+Reconsider on Perl, File::Temp, multipart parser, application/upload
+handling, safety-level configuration, runtime identity, temporary
+directory/mount or advisory scope changes. Retain the finding, follow
+upstream, and do not weaken safety checks to avoid the reported advisory.
+Re-run inspection for the final candidate and verify workload configuration
+before applying this decision to production. No live pod was inspected.
