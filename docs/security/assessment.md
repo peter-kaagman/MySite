@@ -340,3 +340,47 @@ and version-range information before marking that item resolved.
 Other core advisory applicability and earlier runtime assessments must
 still be evaluated for the final candidate. No performance benchmark
 was conducted in this comparison.
+
+## Perl 5.44 core module security overrides (2026-12-18)
+
+**Decision:** retain the three explicit Carton overrides in the proposed
+consolidated candidate. This decision applies to the tested candidate,
+not the existing Hive deployment.
+
+[Core upgrade run 50271086433](https://github.com/peter-kaagman/MySite/actions/runs/50271086433)
+at commit `5dac15625e2ca261b5defc998cf64ee08eea91b4` passed.
+Evidence artifact: `mysite-perl-core-upgrades`, ID 17214104620.
+The input was the verified no-HTTP-XS manifests and pinned Perl 5.44.0
+bases from run 50259424936. Only the three intended distribution blocks
+were added/replaced; other changes proposed by the resolver were excluded.
+The locked deployment build succeeded and all 122 regression assertions
+passed. Neither optional HTTP XS accelerator was installed.
+
+| Distribution / module | Bundled version | Effective version | Advisory | Exact-version audit |
+|---|---|---|---|---|
+| CPAN-Meta-YAML / CPAN::Meta::YAML | 0.020 | 0.021 | CVE-2026-148636 | absent (0 total) |
+| libnet / Net::FTP | 3.15 | 3.17 | CVE-2026-40558 | absent (0 total) |
+| podlators / Pod::Text | v6.0.2 | v6.1.1 | CVE-2026-82560 | absent (0 total) |
+
+All three modules were actually loaded in a network-isolated Perl
+process, at their expected versions, from `/app/local/lib/perl5/`.
+This proves effective module precedence under the tested runtime
+environment, not that MySite normally invokes all three modules.
+The locked snapshot audit decreased from 31 to 28 advisories using
+the same CPAN::Audit 20261212.001 and CPANSA::DB 20261214.001 versions.
+The underlying bundled copies remain present in the interpreter tree;
+filesystem scanner findings for those copies must not be automatically
+suppressed. No new Trivy count or live-workload claim is made here.
+
+### Maintenance and re-evaluation
+
+Use the `after/` manifests from this artifact as the proposed consolidated
+inputs. Revalidate their content, the effective module versions and
+paths, regression coverage, and the previous runtime-specific advisory
+decisions in the final build. Review each override on every Perl base
+upgrade: if the new upstream Perl bundles a fixed equal or newer version,
+remove the explicit override after testing the new effective version
+and rerunning the audit. Do not retain old pins indefinitely or replace
+the interpreter's bundled files in place. File::Temp and the remaining
+interpreter advisory, and the conflicting Storable audit evidence, still
+require separate assessment.
