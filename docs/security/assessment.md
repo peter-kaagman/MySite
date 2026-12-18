@@ -554,3 +554,93 @@ for bundled, development-suffix or backported versions. Check installed
 versions against authoritative ranges and upstream patch evidence when
 the scanner disagrees. Revisit this with subsequent scanner/database
 releases. No changes were made to the application, dependencies or Hive.
+
+
+## Consolidated candidate validation — 2026-12-18
+
+[Final validation run 50288770490](https://github.com/peter-kaagman/MySite/actions/runs/50288770490),
+commit `56d59fb6c1be637d9eac28ad451553995001a2c0`, passed all job steps.
+Evidence artifact: `mysite-container-validation`, ID 17222723527.
+The reference is the existing v0.1.56 registry image, resolved as
+`ghcr.io/peter-kaagman/mysite@sha256:7a767e9aaacfb6186332c9448a397df26d100ddf91d3719bee8b70476ce466af`.
+The candidate is an isolated amd64 build, not a published release or a
+live-pod inspection. Local candidate image ID:
+`sha256:61d676bf862dfa97a192abf81147e734519e2f18104cc22b8d87ab8782e99ab1`.
+
+### Final Trivy comparison
+
+Both images were scanned with Trivy 0.69.3 and the same vulnerability
+database (updated 2026-12-18 07:06:25 UTC).
+
+| Metric | Production reference | Candidate |
+|---|---:|---:|
+| Image bytes | 146641069 | 144542336 |
+| Debian packages | 128 | 102 |
+| Findings | 2340 | 257 |
+| Unique vulnerability IDs | 2085 | 132 |
+| Critical | 2 | 0 |
+| High | 307 | 58 |
+| Medium | 1504 | 89 |
+| Low | 503 | 94 |
+| Unknown | 24 | 16 |
+
+Findings decreased by 89.0%; 2098 package/ID pairs were removed and 15
+added. The added pairs are confined to libjbig0 (one low finding) and
+libtiff6 (one high, two medium, eleven low). The high finding is
+CVE-2026-52490. No fixed version is reported for those added pairs by
+this scan. See the artifact's `trivy-added.txt`, `trivy-removed.txt`
+and raw reports. The applicability of these added findings (including
+the high finding) remains under investigation, not suppressed or
+accepted by this validation. Review them before approving release.
+The other residual OS findings have not individually been assessed
+by the Perl-specific runtime inspections.
+
+### Regression and prior applicability decisions
+
+The same 122 assertions passed in the ordinary candidate and in each
+of the Net::Server, Plack and File::Temp instrumented runs (488
+assertion executions, not 488 distinct cases). The candidate loaded
+Perl 5.44.0, CPAN::Meta::YAML 0.021, Net::FTP 3.17 and Pod::Text
+v6.1.1 from the expected locations (the latter three from Carton);
+Storable 3.41 and File::Temp 0.2312 came from the interpreter tree.
+Both optional HTTP XS accelerators remained absent.
+
+- Net::Server/Starman: prior assessed source hashes match, and
+  pre-loop and completed-request checks passed again.
+- IO::Socket::SSL: PublicSuffix source hash matches, root-owned mode
+  0444 and not writable by runtime user; isolated TLS correct-hostname
+  success and wrong-hostname rejection passed without updater invocation.
+- Plack: XSendfile source hash matches; no middleware load observed in
+  37 completed-request hooks or at pre-loop.
+- File::Temp: source hash matches, STANDARD safety level; zero safety
+  level setters and zero _is_safe / _is_verysafe calls in the observed
+  application paths; separate positive control passed.
+- Storable and the three explicit core-module overrides: exact-version
+  audit returned zero findings for each. The upstream Storable version
+  range remains the basis of its fixed decision.
+
+The manifest hashes are identical to the core-upgrade candidate recorded
+in the File::Temp assessment. Earlier scoped applicability decisions
+are supported again for this build; their limitations and configuration
+assumptions still apply. The test did not verify actual Hive routing,
+policy enforcement or pod configuration.
+
+### Final CPAN audit
+
+CPAN::Audit 20261212.001 / CPANSA::DB 20261214.001:
+snapshot 24, installed local tree 24, interpreter library tree 8.
+These scopes overlap; do not sum them. The scanner now runs on the
+Perl 5.44 builder rather than the earlier 5.40 builder; the previous
+snapshot count of 28 is not a like-for-like reduction attributable to
+a lockfile change. Exact effective-version queries found one File::Temp
+advisory and one interpreter advisory, both previously assessed above.
+The remaining interpreter advisory is still affected; mitigation
+verification and residual risk acceptance remain outstanding.
+Bundled and shadowed copies remain visible to filesystem scans.
+Reconcile any scanner/version-range discrepancies separately, rather
+than interpreting aggregate counts as a reachability determination.
+
+No production publication, deployment, merge or change to Hive was
+performed. Review the final diff, residual risk and pending added OS
+findings before release approval; verify the deployed configuration
+after an explicitly approved rollout.
