@@ -1,0 +1,156 @@
+name: MySite Perl 5.44 without two optional XS accelerators
+on:
+  push:
+    branches:
+      - feature/container-refactoring
+    paths:
+      - '.github/workflows/perl-runtime-no-http-xs.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve tested round-two manifests
+        uses: actions/download-artifact@v4
+        with:
+          name: mysite-cpan-update-round2
+          run-id: 50145280879
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/cpan-round-two
+      - name: Retrieve exact Perl 5.44 base digests
+        uses: actions/download-artifact@v4
+        with:
+          name: mysite-perl-runtime-upgrade
+          run-id: 50255827662
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/failed
+      - name: Prepare locked contexts and pinned Perl bases
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/candidate" evidence/perl-no-http-xs
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/candidate"
+          cp "$RUNNER_TEMP/cpan-round-two/after/"cpanfile{,.snapshot} "$RUNNER_TEMP/candidate/"
+          sha256sum "$RUNNER_TEMP/candidate/"cpanfile{,.snapshot} | tee evidence/perl-no-http-xs/manifests.sha256
+          mapfile -t bases < "$RUNNER_TEMP/cpan-round-two/base-digests.txt"
+          test "${#bases[@]}" -eq 3
+          printf '%s\n' "${bases[@]}" > evidence/perl-no-http-xs/reference-bases.txt
+          cp "$RUNNER_TEMP/failed/candidate-bases.txt" evidence/perl-no-http-xs/candidate-bases.txt
+          mapfile -t candidate_bases < evidence/perl-no-http-xs/candidate-bases.txt
+          test "${#candidate_bases[@]}" -eq 3
+          test "${bases[2]}" = "${candidate_bases[2]}"
+          for image in "${bases[@]}" "${candidate_bases[@]}"; do
+            [[ "$image" == *@sha256:* ]]
+            docker pull --platform linux/amd64 "$image"
+          done
+          for variant in reference candidate; do
+            mapfile -t selected < "evidence/perl-no-http-xs/$variant-bases.txt"
+            sed -e "s|^FROM perl:5.40 AS builder$|FROM ${selected[0]} AS builder|" \
+                -e "s|^FROM perl:5.40-slim AS perl-runtime$|FROM ${selected[1]} AS perl-runtime|" \
+                -e "s|^FROM debian:trixie-slim$|FROM ${selected[2]}|" \
+                Dockerfile_MySite_clean > "$RUNNER_TEMP/$variant.Dockerfile"
+          done
+      - name: Build Perl 5.40 reference
+        id: reference
+        run: docker build --platform linux/amd64 --progress plain -f "$RUNNER_TEMP/reference.Dockerfile" -t mysite-experiment:perl-reference "$RUNNER_TEMP/candidate"
+      - name: Remove only HTTP XS accelerators from candidate manifests
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/perl-no-http-xs/{before,after}
+          cp "$RUNNER_TEMP/candidate/"cpanfile{,.snapshot} evidence/perl-no-http-xs/before/
+          python - <<'PY'
+          import os, pathlib, re
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "candidate"
+          names = ("HTTP::XSHeaders", "HTTP::XSCookies")
+          cpanfile = root / "cpanfile"
+          original = cpanfile.read_text()
+          pattern = r'(?m)^\s*(?:requires|recommends)\s+["\']HTTP::(?:XSHeaders|XSCookies)["\'][^\n]*\n'
+          changed, count = re.subn(pattern, "", original)
+          assert count == 4, count
+          cpanfile.write_text(changed)
+          snapshot = root / "cpanfile.snapshot"
+          original = snapshot.read_text()
+          blocks = re.split(r'(?m)(?=^  \S)', original)
+          removed = [b for b in blocks if re.match(r'^  HTTP-(?:XSHeaders|XSCookies)-', b)]
+          assert len(removed) == 2, [b.splitlines()[0] for b in removed]
+          for b in removed:
+              print("Removed locked distribution:", b.splitlines()[0])
+          changed = "".join(b for b in blocks if b not in removed)
+          assert not any(n in changed for n in names), "Remaining references to removed distributions"
+          snapshot.write_text(changed)
+          PY
+          cp "$RUNNER_TEMP/candidate/"cpanfile{,.snapshot} evidence/perl-no-http-xs/after/
+          diff -u evidence/perl-no-http-xs/{before,after}/cpanfile || test "$?" -eq 1
+          diff -u evidence/perl-no-http-xs/{before,after}/cpanfile.snapshot || test "$?" -eq 1
+          sha256sum evidence/perl-no-http-xs/after/cpanfile{,.snapshot}
+      - name: Build Perl 5.44 candidate without the two accelerators
+        id: candidate
+        run: docker build --platform linux/amd64 --progress plain -f "$RUNNER_TEMP/candidate.Dockerfile" -t mysite-experiment:perl-candidate "$RUNNER_TEMP/candidate"
+      - name: Verify the two optional XS modules are absent
+        if: steps.candidate.outcome == 'success'
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --entrypoint perl mysite-experiment:perl-candidate -e '
+            for my $module (qw(HTTP/XSHeaders.pm HTTP/XSCookies.pm)) {
+              for my $dir (@INC) {
+                die "Unexpected installed accelerator $dir/$module" if -f "$dir/$module";
+              }
+              print "Absent: $module\n";
+            }
+          ' | tee evidence/perl-no-http-xs/accelerators.txt
+      - name: Compare interpreter and effective core module versions
+        if: always() && steps.reference.outcome == 'success' && steps.candidate.outcome == 'success'
+        run: |
+          set -euo pipefail
+          for variant in reference candidate; do
+            image="mysite-experiment:perl-$variant"
+            docker run --rm --network none --entrypoint perl "$image" -MConfig -MModule::Metadata -e '
+              print "Interpreter: $^X $^V\nArchitecture: $Config{archname} ptrsize=$Config{ptrsize}\n";
+              for my $name (qw(CPAN::Meta::YAML File::Temp Storable Net::FTP Net::Config Pod::Text Pod::Man Date::Parse Time::Zone)) {
+                  my $m = Module::Metadata->new_from_module($name);
+                  print "$name ", ($m ? (($m->version // "unknown")." ".$m->filename) : "not installed"), "\n";
+              }
+            ' | tee "evidence/perl-no-http-xs/$variant-core.txt"
+            docker run --rm --network none --entrypoint perl "$image" -MExtUtils::Installed -e '
+              my $ins = ExtUtils::Installed->new;
+              for my $mod (sort $ins->modules) {
+                my $version = eval { $ins->version($mod) } // "unknown";
+                print "$mod\t$version\n";
+              }
+            ' > "evidence/perl-no-http-xs/$variant-distributions.txt"
+          done
+          diff -u evidence/perl-no-http-xs/{reference,candidate}-distributions.txt | tee evidence/perl-no-http-xs/distributions.diff || test "${PIPESTATUS[0]}" -eq 1
+          grep -F 'v5.44.0' evidence/perl-no-http-xs/candidate-core.txt
+      - name: Check harmless regular expression correctness example
+        if: always() && steps.reference.outcome == 'success' && steps.candidate.outcome == 'success'
+        run: |
+          set -euo pipefail
+          for variant in reference candidate; do
+            docker run --rm --network none --entrypoint perl "mysite-experiment:perl-$variant" -e '
+              my $required = shift eq "candidate";
+              my $text = "ABCDE";
+              my ($first, $second) = (
+                  $text =~ /ABCF|BCDE|C/ ? $& : "NO MATCH",
+                  $text =~ /ABCF|BCDE|C(G)/ ? $& : "NO MATCH"
+              );
+              print "$^V regex results: $first / $second (expected BCDE / BCDE)\n";
+              die "Incorrect result on candidate" if $required && ($first ne "BCDE" || $second ne "BCDE");
+            ' "$variant" | tee "evidence/perl-no-http-xs/$variant-regex.txt"
+          done
+      - name: Run all functional regression tests on Perl 5.44
+        if: always() && steps.candidate.outcome == 'success'
+        run: MYSITE_FUNCTIONAL_TESTS=1 bash ci/container-baseline/baseline.sh mysite-experiment:perl-candidate evidence/perl-no-http-xs/regression
+      - name: Retain evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysite-perl-no-http-xs
+          path: evidence/perl-no-http-xs/
+          if-no-files-found: warn
+          retention-days: 30
