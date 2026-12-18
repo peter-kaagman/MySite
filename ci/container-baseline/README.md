@@ -1,11 +1,40 @@
-# MySite container baseline
+# MySite container validation
 
-This experiment does not build, publish or deploy an image. It pulls v0.1.56, verifies the registry digest against the previous Hive Trivy report (pulling linux/amd64), and runs an offline (internal Docker network) smoke test with synthetic SQLite data and a disposable Memcached container. No production mounts, OAuth secrets or cluster access.
+The release Dockerfile is `Dockerfile_MySite`. It builds the checked-in
+Carton snapshot in a builder and copies only the required Perl runtime
+and dependencies into the Debian slim runtime. Builder, upstream Perl
+runtime and Debian base digests are pinned; update and test them together.
 
-Artifacts: image identity/size, dpkg inventory, Perl configuration and installed distribution list (best effort), linked XS libraries, application logs, TAP results and Trivy JSON. Scanner and Memcached tags are not yet digest-pinned. Trivy database changes can affect findings between runs.
+The container-validation workflow builds a local image only, never pushes
+an image or deploys to Hive. It runs the 122-assertion uninstrumented
+regression suite (30 smoke, 24 JSON-LD, 68 functional), using a disposable
+SQLite database, synthetic OAuth, internal Docker network, Memcached and
+test-only image volume. It then repeats the runtime inspections supporting
+the advisory decisions (Net::Server, Plack, IO::Socket::SSL and File::Temp).
+No real credentials, production data or live cluster access are needed.
 
-The checked-in db/schema.sql is older than the current DBIx model; fixture.sql supplements it solely for the test DB and seeds fictitious records. We intentionally do not apply production-oriented db_patches or modify db/schema.sql. The legacy t/002_index_route.t still expects /articles to return 200; the baseline instead verifies its intentional 301. The existing JSON-LD test is run unchanged.
+Validation also records base digests, lockfile hashes, loaded Perl versions,
+OS packages, linked libraries, CPAN audit reports, and Trivy JSON. The
+consolidation branch additionally compares the candidate with the immutable
+v0.1.56 registry reference using the same Trivy database, read-only.
+Advisory findings are retained, not automatically suppressed. Scanner and
+expected-version pins must be reviewed when upgrading dependencies;
+version-specific runtime assertions deliberately fail if assumptions change.
 
-Coverage: startup, HTTP health, homepage and article Markdown rendering, DBI, listing/redirect, JSON-LD, sitemap, metrics endpoint and four image format round trips with EXIF metadata reading. OAuth callback, authenticated uploads, session continuity, full dependency inventory and semantic metric validation remain future work.
+To run the regression suite locally after building the release image:
 
-The branch-only push trigger allows the first run before merging; manual dispatch is available when GitHub recognises the workflow on the default branch. The current release process remains untouched.
+```sh
+docker build --platform linux/amd64 -f Dockerfile_MySite -t mysite-candidate:local .
+MYSITE_FUNCTIONAL_TESTS=1 bash ci/container-baseline/baseline.sh mysite-candidate:local evidence/local
+```
+
+The test fixture supplements the legacy db/schema.sql only for the
+disposable SQLite database. It does not change the production schema or
+apply production migration patches. The old t/002_index_route.t expectation
+of HTTP 200 on /articles is superseded by the intentional redirect check.
+The JSON-LD test is run unchanged.
+
+See [security assessment](../../docs/security/assessment.md) for historical
+experiments, evidence, remaining risks and conditions for re-evaluation.
+The historical workflows remain available in Git history. Release tags
+and the existing publish workflow remain under maintainer control.
