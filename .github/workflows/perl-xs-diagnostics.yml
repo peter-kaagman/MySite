@@ -1,0 +1,58 @@
+name: MySite Perl 5.44 XS build diagnostics
+on:
+  push:
+    branches:
+      - feature/container-refactoring
+    paths:
+      - '.github/workflows/perl-xs-diagnostics.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve identical dependency snapshot
+        uses: actions/download-artifact@v4
+        with:
+          name: mysite-cpan-update-round2
+          run-id: 50145280879
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/cpan-round-two
+      - name: Retrieve exact failed candidate base digests
+        uses: actions/download-artifact@v4
+        with:
+          name: mysite-perl-runtime-upgrade
+          run-id: 50255827662
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/failed
+      - name: Reproduce locked dependency installation with expanded diagnostics
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/diagnostic" evidence/perl-xs
+          cp "$RUNNER_TEMP/cpan-round-two/after/"cpanfile{,.snapshot} "$RUNNER_TEMP/diagnostic/"
+          sha256sum "$RUNNER_TEMP/diagnostic/"cpanfile{,.snapshot} | tee evidence/perl-xs/manifests.sha256
+          builder="$(head -n 1 "$RUNNER_TEMP/failed/candidate-bases.txt")"
+          printf '%s\n' "$builder" | tee evidence/perl-xs/builder.txt
+          [[ "$builder" == *@sha256:* ]]
+          docker pull --platform linux/amd64 "$builder"
+          awk '{print} /^COPY cpanfile cpanfile.snapshot \.\/[[:space:]]*$/{exit}' Dockerfile_MySite_clean \
+            | sed "s|^FROM perl:5.40 AS builder$|FROM $builder AS builder|" > "$RUNNER_TEMP/diagnostic/Dockerfile"
+          test "$(tail -n1 "$RUNNER_TEMP/diagnostic/Dockerfile")" = 'COPY cpanfile cpanfile.snapshot ./'
+          cat >> "$RUNNER_TEMP/diagnostic/Dockerfile" <<'DOCKER'
+          RUN perl -v && { carton install --deployment --without develop || { rc=$?; echo '===== CPAN BUILD FAILURE DETAILS ====='; for f in /root/.cpanm/work/*/build.log; do if [ -f "$f" ]; then echo "===== $f ====="; grep -n -i -E -C 6 'error:|fatal error|not ok|failed test|failed to|undefined reference|HTTP.XSHeaders|HTTP.XSCookies' "$f" | tail -n 350 || true; fi; done; exit "$rc"; }; }
+          DOCKER
+          docker build --platform linux/amd64 --progress plain "$RUNNER_TEMP/diagnostic" 2>&1 | tee evidence/perl-xs/build.log
+      - name: Retain diagnostics even when build fails
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysite-perl-xs-diagnostics
+          path: evidence/perl-xs/
+          if-no-files-found: warn
+          retention-days: 30
