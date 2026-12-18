@@ -507,3 +507,50 @@ or regex reachability proof was attempted.
 No changes to Hive, the MySite application, or the container were
 made by this review. A deployment decision requires acceptance of this
 residual risk and verification of the stated mitigation.
+
+## Storable — advisory reconciliation (2026-12-18)
+
+**Decision:** CVE-2026-57433 is fixed by the bundled Storable 3.41 in
+the proposed Perl 5.44.0 candidate, according to the upstream version
+range. No additional Carton override is needed. Verify effective
+Storable/XS loading in the consolidated image. This decision does not
+apply to the unchanged production image or assert that all
+deserialization of untrusted data is safe.
+
+[CPAN Security Group's disclosure](https://lists.security.metacpan.org/cve-announce/msg/41780100/)
+identifies versions before 3.41 as affected and recommends 3.41 or later.
+[Reconciliation run 50287496996](https://github.com/peter-kaagman/MySite/actions/runs/50287496996)
+at commit `fba5acc7938eeccce6e03b178d3ac9b1ca308b1d` passed.
+Evidence artifact `mysite-storable-reconciliation`, ID 17223050295.
+
+| Version | Actual base runtime | Advisory range | Exact module and dist audit |
+|---|---|---|---|
+| 3.15 (audit positive control) | not tested | affected | 1 (CVE-2026-57433) |
+| 3.32_01 | Perl 5.40.5 | affected by version range, absent separate backport evidence | 0 |
+| 3.41 | Perl 5.44.0 | fixed | 0 |
+
+Both digest-pinned upstream runtime bases loaded the expected module
+and successfully performed normal freeze/thaw roundtrips. No malformed
+serialized payload was used. The observation corroborates the effective
+module metadata in the previous full-image comparison, but is not
+a reproduction of the vulnerability or binary patch verification.
+
+CPAN::Audit 20261212.001 / CPANSA::DB 20261214.001:
+module and distribution lookups produced identical results, with and
+without `--no-corelist`, and no reported query errors. The database
+contains the correct advisory range (`<3.41`, `>=3.41`) and maps
+Storable to the correct distribution. Its recorded distribution/core
+version list includes 3.32 and 3.41 but omits 3.32_01. The positive
+control 3.15 is known to the list and is correctly reported. This
+strongly suggests a version-catalog coverage gap for 3.32_01, rather
+than an absent advisory or incorrect module mapping. The precise
+internal lookup mechanism was not independently traced.
+
+### Follow-up
+
+Retain the scanner discrepancy as evidence: a zero-result exact-version
+query is not sufficient proof of absence of vulnerabilities, especially
+for bundled, development-suffix or backported versions. Check installed
+versions against authoritative ranges and upstream patch evidence when
+the scanner disagrees. Revisit this with subsequent scanner/database
+releases. No changes were made to the application, dependencies or Hive.
