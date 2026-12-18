@@ -1,0 +1,100 @@
+name: MySite registry image security scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Existing GHCR version tag (vX.Y.Z), e.g. v0.2.0'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Pull the selected release image (read only)
+        id: image
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$REQUESTED_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Expected a version tag in the form vX.Y.Z." >&2
+            exit 1
+          fi
+          mkdir -p evidence
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/mysite:$REQUESTED_VERSION"
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker pull --platform linux/amd64 "$image"
+          docker image inspect "$image" > "$RUNNER_TEMP/pulled-image-inspect.json"
+          python - "$image" "$RUNNER_TEMP/pulled-image-inspect.json" <<'PY' | tee evidence/image.json
+          import json, re, sys
+          image = sys.argv[1]
+          repo = image.rsplit(":", 1)[0]
+          d = json.load(open(sys.argv[2]))[0]
+          digests = sorted(set(x for x in d["RepoDigests"] if re.fullmatch(re.escape(repo) + r"@sha256:[0-9a-f]{64}", x)))
+          assert len(digests) == 1, f"Expected one repository digest, got {digests}"
+          assert d["Os"] == "linux" and d["Architecture"] == "amd64", "Unexpected image platform"
+          print(json.dumps({"image": image, "digest_ref": digests[0], "image_id": d["Id"],
+                            "os": d["Os"], "architecture": d["Architecture"], "bytes": d["Size"]}, indent=2))
+          PY
+          docker save "$image" -o "$RUNNER_TEMP/mysite-image.tar"
+
+      - name: Scan the pulled image against the current Trivy database
+        run: |
+          set -euo pipefail
+          docker pull aquasec/trivy:0.69.3
+          scanner="$(docker image inspect --format '{{index .RepoDigests 0}}' aquasec/trivy:0.69.3)"
+          echo "$scanner" | tee evidence/trivy-scanner.txt
+          mkdir -p "$RUNNER_TEMP/trivy-cache"
+          docker run --rm -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" "$scanner" image --download-db-only
+          docker run --rm -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" "$scanner" --version | tee evidence/trivy-version.txt
+          docker run --rm --network none \
+            -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+            -v "$RUNNER_TEMP/mysite-image.tar:/image.tar:ro" \
+            -v "$PWD/evidence:/evidence" \
+            "$scanner" image --input /image.tar --scanners vuln --skip-db-update --skip-java-db-update \
+            --offline-scan --format json --output /evidence/trivy.json --timeout 10m
+
+      - name: Summarize findings
+        run: |
+          set -euo pipefail
+          python - <<'PY' | tee evidence/trivy-summary.md
+          import collections, json, pathlib
+          p = pathlib.Path("evidence")
+          image = json.loads((p / "image.json").read_text())
+          data = json.loads((p / "trivy.json").read_text())
+          if not data.get("Results"):
+              raise SystemExit("No scan targets reported; cannot establish a vulnerability count.")
+          entries = [v for result in data["Results"] for v in (result.get("Vulnerabilities") or [])]
+          counts = collections.Counter(v.get("Severity", "UNKNOWN") for v in entries)
+          print("## Registry image vulnerability scan")
+          print(f"\nImage: `{image['image']}`")
+          print(f"\nResolved digest: `{image['digest_ref']}`")
+          print(f"\nPlatform: {image['os']}/{image['architecture']}")
+          print("\n| Metric | Count |\n|---|---:|")
+          print(f"| Findings | {len(entries)} |")
+          print(f"| Unique vulnerability IDs | {len({v['VulnerabilityID'] for v in entries})} |")
+          for severity in ("CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"):
+              print(f"| {severity} | {counts[severity]} |")
+          print("\nAll findings retained. Success means the scan completed, not that the image is vulnerability-free.")
+          print("For comparisons, check the recorded scanner and database versions; this run uses the current database.")
+          PY
+          cat evidence/trivy-summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Retain scan evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysite-registry-scan-${{ github.run_id }}
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: warn
