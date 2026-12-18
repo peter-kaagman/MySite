@@ -182,3 +182,61 @@ refreshing the PSL via the updater, or TLS/client configuration changes.
 Verify the final released candidate and deployed workload match the assessed
 assumptions. Follow upstream releases for a permanent fix; do not suppress
 the original scanner findings automatically.
+
+## Plack 1.0057 — assessed 2026-12-18
+
+**Scope:** same round-two candidate and dependency manifest hashes as above,
+Linux amd64, Plack 1.0057, Starman 0.4019, Dancer2 2.3.1. This is not a
+live-pod assessment.
+
+**Decision:** CVE-2026-115825 is fixed by the upgrade to Plack 1.0057
+(fixed range starts at 1.0056 in the audit database). The remaining
+CVE-2026-7381 is `not_affected` in the assessed application configuration.
+The deprecated XSendfile middleware is still installed in the candidate;
+this decision does not claim that its insecure design has been fixed.
+
+### Evidence
+
+- [Plack 1.0057 XSendfile documentation](https://metacpan.org/release/MIYAGAWA/Plack-1.0057/view/lib/Plack/Middleware/XSendfile.pm)
+  describes deprecation due to unsafe configuration through request headers.
+- [CVE-2026-7381](https://security-tracker.debian.org/tracker/CVE-2026-7381).
+  The vulnerable behavior requires the middleware to participate in processing
+  a file response. Its `call` method reads the variation and path-mapping
+  configuration from the PSGI environment.
+- [Tagged Plack source](https://github.com/plack/Plack/blob/1.0057/lib/Plack/Middleware/XSendfile.pm)
+  confirms the implementation still exists in that release.
+- [Round-two audit](https://github.com/peter-kaagman/MySite/actions/runs/50145280879):
+  one residual Plack advisory after the upgrade, compared with two originally.
+- [Runtime inspection](https://github.com/peter-kaagman/MySite/actions/runs/50254075205),
+  commit `f5f15793dc3b871a4e1dcd8ed806bcdcfe3dd69a`, passed. The manifest hashes
+  match the preceding assessments.
+
+| ID | Evidence |
+|---|---|
+| P1 | Plack 1.0057; XSendfile module file present at `/app/local/lib/perl5/Plack/Middleware/XSendfile.pm`. |
+| P2 | No literal XSendfile, X-Sendfile or X-Accel-Redirect/Mapping references in the installed application lib/bin/config/environment files. The PSGI entrypoint serves MySite directly. |
+| P3 | XSendfile absent from the Perl loaded-module inventory at server pre-loop and after all 38 observed completed request hooks. Test-only instrumentation failed on any detected load. |
+| P4 | 122/122 regression assertions passed, including functional assertion 64: uploaded image served. |
+
+Installed XSendfile.pm SHA-256:
+`e829d3b23be5ce806b8daa8bb0486a0c6d470d4896f9ed8f180390bb6dc7d0ea`.
+
+### Individual decisions
+
+| CVE | Decision rationale | Status |
+|---|---|---|
+| CVE-2026-115825 | Plack upgraded to 1.0057; the audit reports the fix from 1.0056 onward. | fixed |
+| CVE-2026-7381 | The vulnerable middleware is installed but not enabled by the reviewed application and not loaded in representative runtime requests, including static file delivery. P1–P4. | not_affected |
+
+The latter conclusion is based on the absence of the vulnerable execution
+path, not on assumed header filtering by the reverse proxy. Runtime
+observations are representative, not exhaustive; no exploit payloads were
+sent and no live gateway or pod was tested.
+
+### Maintenance and re-evaluation
+
+Reconsider if Plack, Dancer2, the startup configuration, middleware stack,
+file-serving implementation, dependency snapshot, or the advisory scope
+changes. Verify the final release and workload configuration before applying
+this decision in production. Follow upstream removal/fixes; do not enable
+the deprecated middleware or suppress its scanner findings automatically.
