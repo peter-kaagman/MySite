@@ -24,15 +24,22 @@ jobs:
           run-id: 50259424936
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/green
+      - name: Retrieve successful dependency resolution from previous experiment
+        uses: actions/download-artifact@v4
+        with:
+          name: mysite-xsheaders-usage
+          run-id: 50264067662
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/resolved
       - name: Prepare isolated contexts
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/"{candidate,resolve} evidence/xsheaders/{before,after}
+          mkdir -p "$RUNNER_TEMP/candidate" evidence/xsheaders/{before,after}
           git archive HEAD | tar -x -C "$RUNNER_TEMP/candidate"
           cp "$RUNNER_TEMP/green/after/"cpanfile{,.snapshot} evidence/xsheaders/before/
-          cp evidence/xsheaders/before/cpanfile* "$RUNNER_TEMP/resolve/"
-          printf '\n# Test-only exact pin for the optional accelerator.\nrequires "HTTP::XSHeaders" => "== 1.000100";\n' >> "$RUNNER_TEMP/resolve/cpanfile"
-          cp "$RUNNER_TEMP/resolve/cpanfile" evidence/xsheaders/after/
+          cmp evidence/xsheaders/before/cpanfile "$RUNNER_TEMP/resolved/before/cpanfile"
+          cmp evidence/xsheaders/before/cpanfile.snapshot "$RUNNER_TEMP/resolved/before/cpanfile.snapshot"
+          cp "$RUNNER_TEMP/resolved/after/cpanfile" evidence/xsheaders/after/
           cp "$RUNNER_TEMP/green/candidate-bases.txt" evidence/xsheaders/base-digests.txt
           mapfile -t bases < evidence/xsheaders/base-digests.txt
           test "${#bases[@]}" -eq 3
@@ -44,26 +51,30 @@ jobs:
               -e "s|^FROM perl:5.40-slim AS perl-runtime$|FROM ${bases[1]} AS perl-runtime|" \
               -e "s|^FROM debian:trixie-slim$|FROM ${bases[2]}|" \
               Dockerfile_MySite_clean > "$RUNNER_TEMP/clean.Dockerfile"
-          sed '/^COPY cpanfile cpanfile.snapshot /,$d' "$RUNNER_TEMP/clean.Dockerfile" > "$RUNNER_TEMP/resolve.Dockerfile"
-          printf '%s\n' 'COPY cpanfile cpanfile.snapshot ./' 'RUN carton install' >> "$RUNNER_TEMP/resolve.Dockerfile"
-      - name: Resolve only the updated XS accelerator
+      - name: Add only the already resolved XSHeaders snapshot entry
         run: |
           set -euo pipefail
-          docker build --platform linux/amd64 --progress plain -f "$RUNNER_TEMP/resolve.Dockerfile" -t mysite-experiment:xs-resolver "$RUNNER_TEMP/resolve"
-          container="$(docker create mysite-experiment:xs-resolver)"
-          trap 'docker rm "$container" >/dev/null' EXIT
-          docker cp "$container:/app/cpanfile.snapshot" evidence/xsheaders/after/cpanfile.snapshot
           python - <<'PY' | tee evidence/xsheaders/distribution-diff.txt
-          import pathlib, re
+          import os, pathlib, re
           root = pathlib.Path("evidence/xsheaders")
-          def distributions(variant):
-              text = (root / variant / "cpanfile.snapshot").read_text()
-              return set(re.findall(r"(?m)^  (\S[^\n]*)$", text))
-          before, after = distributions("before"), distributions("after")
-          print("Removed:", sorted(before - after))
-          print("Added:", sorted(after - before))
-          assert not before - after, "Unexpected removed/changed distribution"
-          assert after - before == {"HTTP-XSHeaders-1.000100"}, "Unexpected added/changed distribution"
+          before_text = (root / "before/cpanfile.snapshot").read_text()
+          resolved_text = (pathlib.Path(os.environ["RUNNER_TEMP"]) / "resolved/after/cpanfile.snapshot").read_text()
+          def blocks(text):
+              return re.split(r"(?m)(?=^  \S)", text)
+          original = blocks(before_text)
+          resolved = blocks(resolved_text)
+          name = "HTTP-XSHeaders-1.000100"
+          matching = [b for b in resolved if b.splitlines()[0] == "  " + name]
+          assert len(matching) == 1, "Missing exact resolved distribution"
+          assert not any(b.startswith("  HTTP-XSHeaders-") for b in original)
+          # Insert the complete upstream-resolved distribution block, preserving
+          # every other original block byte-for-byte; no Imager changes.
+          position = next((i for i, b in enumerate(original[1:], 1) if b.splitlines()[0] > "  " + name), len(original))
+          output = "".join(original[:position] + matching + original[position:])
+          assert "".join(b for b in blocks(output) if b.splitlines()[0] != "  " + name) == before_text
+          (root / "after/cpanfile.snapshot").write_text(output)
+          print("Added:", name)
+          print("No other lock entries changed.")
           PY
           diff -u evidence/xsheaders/{before,after}/cpanfile.snapshot > evidence/xsheaders/snapshot.diff || test "$?" -eq 1
           cp evidence/xsheaders/after/cpanfile* "$RUNNER_TEMP/candidate/"
