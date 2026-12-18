@@ -447,3 +447,63 @@ directory/mount or advisory scope changes. Retain the finding, follow
 upstream, and do not weaken safety checks to avoid the reported advisory.
 Re-run inspection for the final candidate and verify workload configuration
 before applying this decision to production. No live pod was inspected.
+
+## Perl 5.44.0 — remaining interpreter advisory (2026-12-18)
+
+**Status:** `affected` (interpreter); workload exposure reduced by existing
+request-size controls, pending live configuration verification and review
+of derived/accumulated input. Do not mark as fixed or suppress this finding.
+Retain the stable Perl 5.44 candidate; track an upstream stable fix.
+
+[CVE-2026-15534, CPAN Security Group](https://lists.security.metacpan.org/cve-announce/msg/42536248/)
+describes an integer overflow in the regex engine's superlinear cache,
+leading to out-of-bounds heap access under specific pattern and large
+subject conditions. [Red Hat](https://access.redhat.com/security/cve/cve-2026-15534)
+rates it Moderate (CVSS 5.7). The published example's subject size is
+not a universal safe threshold. The cache's participating-node count
+also influences the required size. The exact interpreter audit in run
+50268107889 reports the advisory on 5.44.0.
+
+### Existing mitigation evidence (desired state, not observed live)
+
+Hive main, inspected 2026-12-18:
+
+- [ClientSettingsPolicy](https://github.com/peter-kaagman/hive/blob/main/workloads/mysite/client-settings.yaml):
+  targets HTTPRoute mysite, `body.maxSize: 10m` (10 MiB).
+  [NGINX Gateway Fabric API reference](https://docs.f5.com/nginx-gateway-fabric/2/reference/api/)
+  specifies 413 for bodies exceeding this maximum.
+- [HTTPRoute](https://github.com/peter-kaagman/hive/blob/main/workloads/mysite/route.yaml):
+  mysite.prjv.nl, backend mysite-service:5000.
+- [Service](https://github.com/peter-kaagman/hive/blob/main/workloads/mysite/service.yaml):
+  ClusterIP, not a direct public LoadBalancer.
+- MySite `config.yml` sets image upload max_size to 4194304 bytes
+  (4 MiB); ImageUpload.pm validates size in the application after parsing.
+  This is not a replacement for the gateway limit.
+
+The reviewed Article.pm consumes HTTP JSON bodies, and Utils.pm also
+runs Perl substitutions over Pandoc-produced HTML. A bound on a single
+HTTP body is not a proven bound on all regex subjects: persisted text,
+expanded/generated HTML, aggregation, outbound responses and traffic
+direct to the ClusterIP are separate considerations. No malicious input
+or live traffic was generated, and no comprehensive subject-size bound
+or regex reachability proof was attempted.
+
+### Follow-up
+
+- Confirm the ClientSettingsPolicy is Accepted, HTTPRoute accepted and
+  resolved, and the intended body limit effective (for example inspect
+  generated NGINX configuration or verify a harmless over-limit request
+  in an isolated environment). Verify access paths to the backend;
+  ClusterIP alone does not enforce a network policy.
+- Keep the 10 MiB boundary, review other sources of large strings if
+  adding ingestion/import/render functionality, and reassess on policy,
+  route, regex engine or application changes.
+- Follow stable Perl maintenance releases; do not adopt an odd-numbered
+  development release or maintain a custom patched interpreter merely
+  to remove the scanner finding. Re-test and audit the new stable
+  interpreter when a fix is available. The current review did not
+  identify an available fixed 5.44 maintenance release.
+
+No changes to Hive, the MySite application, or the container were
+made by this review. A deployment decision requires acceptance of this
+residual risk and verification of the stated mitigation.
