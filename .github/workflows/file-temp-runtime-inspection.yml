@@ -91,7 +91,7 @@ jobs:
               }
               if (!ref($name) && $name =~ /^File::Temp(?:::|$)/) {
                   my $phase = -e '/tmp/mysite-temp-request-phase' ? 'requests' : 'startup';
-                  my $caller = caller // 'unknown';
+                  my $caller = scalar(caller()) // 'unknown';
                   # No file names, contents, credentials or other application arguments.
                   my $setter = $name eq 'File::Temp::safe_level' && @_ > 1 ? 'yes' : 'no';
                   print STDERR "TEMP_CALL pid=$$ phase=$phase name=$name caller=$caller setter=$setter\n";
