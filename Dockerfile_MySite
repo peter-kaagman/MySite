@@ -22,9 +22,11 @@ WORKDIR /app
 RUN cpanm --notest Carton@v1.0.35
 
 # Use the version-controlled Carton snapshot, not a fresh CPAN resolution.
+# Limit optional Imager bundled backends to FT2 and the supported GIF/JPEG/PNG codecs.
+# WEBP is a separate locked distribution; no TIFF backend is needed.
 COPY cpanfile cpanfile.snapshot ./
 RUN sha256sum cpanfile.snapshot > /tmp/mysite-snapshot.sha256 && \
-    carton install --deployment --without develop && \
+    IM_ENABLE=FT2,GIF,JPEG,PNG carton install --deployment --without develop && \
     sha256sum -c /tmp/mysite-snapshot.sha256 && \
     test -x /app/local/bin/plackup && \
     rm /tmp/mysite-snapshot.sha256
@@ -61,7 +63,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libjpeg62-turbo \
     libpng16-16t64 \
     libgif7 \
-    libtiff6 \
     libfreetype6 \
     && rm -rf /var/lib/apt/lists/*
 
@@ -97,6 +98,27 @@ COPY --chown=dancer:dancer . .
 
 # Switch to non-root user
 USER dancer
+
+# Verify supported image codecs with real in-memory encode/decode roundtrips.
+# Reject TIFF and its native dependencies rather than silently accepting a larger attack surface.
+RUN set -e; \
+    perl -MImager -MModule::Metadata -e ' \
+      for my $format (qw(jpeg png gif webp)) { \
+        my $image = Imager->new(xsize => 8, ysize => 8, channels => 3); \
+        $image->box(filled => 1, color => "red") or die $image->errstr; \
+        my $data; \
+        $image->write(data => \$data, type => $format) or die "$format write: " . $image->errstr; \
+        my $decoded = Imager->new; \
+        $decoded->read(data => $data) or die "$format read: " . $decoded->errstr; \
+        die "$format dimensions" unless $decoded->getwidth == 8 && $decoded->getheight == 8; \
+        print "$format encode/decode OK\n"; \
+      } \
+      die "Unexpected Imager TIFF module" if Module::Metadata->find_module_by_name("Imager::File::TIFF"); \
+      my $image = Imager->new(xsize => 8, ysize => 8); \
+      my $data; \
+      die "Unexpected TIFF encoder" if $image->write(data => \$data, type => "tiff"); \
+      print "TIFF module and encoder absent\n";'; \
+    dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' | awk '$1 == "installed" && ($2 ~ /^libtiff6(:|$)/ || $2 ~ /^libjbig0(:|$)/ || $2 ~ /^libtiff-tools(:|$)/) {print "Unexpected TIFF dependency:", $2; exit 1}'
 
 # Expose Plack default port
 EXPOSE 5000
