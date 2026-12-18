@@ -1,0 +1,592 @@
+name: MySite container validation
+on:
+  push:
+    branches:
+      - feature/container-refactoring
+      - main
+    paths:
+      - Dockerfile_MySite
+      - cpanfile
+      - cpanfile.snapshot
+      - .dockerignore
+      - '.github/workflows/container-validation.yml'
+      - 'ci/container-baseline/**'
+      - 'lib/**'
+      - 'bin/**'
+      - 'views/**'
+      - 'public/**'
+      - 'config.yml'
+      - 'environments/**'
+      - 'db/**'
+      - 't/**'
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build exact release Dockerfile locally (no push)
+        id: build
+        run: |
+          set -euo pipefail
+          mkdir -p evidence/{candidate,reference,net-server,io-socket-ssl,plack,file-temp}
+          sha256sum cpanfile cpanfile.snapshot | tee evidence/manifests.sha256
+          grep '^FROM ' Dockerfile_MySite | tee evidence/base-images.txt
+          docker build --platform linux/amd64 --progress plain -f Dockerfile_MySite -t mysite-candidate:local .
+      - name: Verify actual security-core versions and absence of HTTP XS accelerators
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --entrypoint perl mysite-candidate:local \
+            -MCPAN::Meta::YAML -MNet::FTP -MPod::Text -MStorable -MFile::Temp -Mversion -MModule::Metadata -e '
+              die "Unexpected Perl $^V" unless $^V eq v5.44.0;
+              die "Unexpected runtime UID $>" unless $> == 1000;
+              print "perl\t", substr("$^V", 1), "\t$^X\n";
+              my %expected = ("CPAN::Meta::YAML" => "0.021", "Net::FTP" => "3.17", "Pod::Text" => "v6.1.1", "Storable" => "3.41", "File::Temp" => "0.2312");
+              for my $name (sort keys %expected) {
+                my $file = $name;
+                $file =~ s{::}{/}g;
+                $file .= ".pm";
+                my $actual = $name->VERSION;
+                die "Wrong $name version $actual" unless version->parse($actual) == version->parse($expected{$name});
+                if ($name =~ /^(CPAN::Meta::YAML|Net::FTP|Pod::Text)$/) {
+                  die "Not loaded from Carton: $name" unless ($INC{$file} // "") =~ m{^/app/local/};
+                } else {
+                  die "Not loaded from bundled Perl: $name" unless ($INC{$file} // "") =~ m{^/usr/local/lib/perl5/};
+                }
+                print "$name\t$actual\t$INC{$file}\n";
+              }
+              my $copy = Storable::thaw(Storable::freeze({probe => [1,2,3]}));
+              die "Roundtrip failed" unless join(",", @{$copy->{probe}}) eq "1,2,3";
+              for my $name (qw(HTTP::XSCookies HTTP::XSHeaders)) {
+                die "Unexpected accelerator $name" if Module::Metadata->new_from_module($name);
+              }
+            ' | tee evidence/candidate/loaded.tsv
+      - name: Run uninstrumented functional regression tests
+        run: MYSITE_FUNCTIONAL_TESTS=1 bash ci/container-baseline/baseline.sh mysite-candidate:local evidence/candidate/regression
+      - name: Audit locked dependencies and actual local and interpreter library trees
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/installed/"{local,perl} evidence/manifests
+          cp cpanfile cpanfile.snapshot evidence/manifests/
+          c="$(docker create mysite-candidate:local)"
+          docker cp "$c:/app/local/lib/perl5/." "$RUNNER_TEMP/installed/local/"
+          docker cp "$c:/usr/local/lib/perl5/." "$RUNNER_TEMP/installed/perl/"
+          docker rm "$c"
+          builder="$(awk '/^FROM .* AS builder$/ {print $2}' Dockerfile_MySite)"
+          docker run --rm --platform linux/amd64 -v "$PWD/evidence:/evidence" -v "$RUNNER_TEMP/installed:/installed:ro" "$builder" bash -ec '
+            set -euo pipefail
+            cpanm --notest CPAN::Audit@20261212.001 CPANSA::DB@20261214.001
+            perl -MCPAN::Audit -MCPANSA::DB -e "print qq(CPAN::Audit \$CPAN::Audit::VERSION\nCPANSA::DB \$CPANSA::DB::VERSION\n)" | tee /evidence/cpan-scanner.txt
+            cpan-audit --json --fresh --exit-zero deps /evidence/manifests > /evidence/candidate/snapshot-audit.json
+            cpan-audit --json --exit-zero installed /installed/local > /evidence/candidate/installed-local-audit.json
+            cpan-audit --json --exit-zero installed /installed/perl > /evidence/candidate/installed-perl-audit.json
+            while IFS=$'"'"'\t'"'"' read -r name version path; do
+              file="${name//::/-}"
+              if [[ "$name" == perl ]]; then
+                cpan-audit --json --exit-zero dist perl "== $version" > "/evidence/candidate/targeted-$file.json"
+              else
+                cpan-audit --json --exit-zero module "$name" "== $version" > "/evidence/candidate/targeted-$file.json"
+              fi
+            done < /evidence/candidate/loaded.tsv
+          '
+          python - <<'PY' | tee evidence/candidate/cpan-summary.txt
+          import json, pathlib
+          p = pathlib.Path("evidence/candidate")
+          targets = {"CPAN-Meta-YAML": "CVE-2026-148636", "Net-FTP": "CVE-2026-40558", "Pod-Text": "CVE-2026-82560", "Storable": "CVE-2026-57433"}
+          for f in sorted(p.glob("*.json")):
+              d = json.loads(f.read_text())
+              assert not d["errors"], d["errors"]
+              print(f"{f.stem}: {d['meta']['total_advisories']} advisories")
+              if f.stem.startswith("targeted-"):
+                  name = f.stem.removeprefix("targeted-")
+                  if name in targets:
+                      assert targets[name] not in json.dumps(d["dists"]), f"{name}: targeted CVE still detected"
+          print("Scopes overlap; do not sum. Bundled shadowed files still exist; no blanket suppressions.")
+          PY
+      - name: Pull historical production reference for same-database comparison
+        if: github.ref == 'refs/heads/feature/container-refactoring'
+        id: reference
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export DOCKER_CONFIG="$(mktemp -d)"
+          trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/peter-kaagman/mysite@sha256:7a767e9aaacfb6186332c9448a397df26d100ddf91d3719bee8b70476ce466af"
+          docker pull --platform linux/amd64 "$image"
+          docker tag "$image" mysite-reference:local
+          echo "$image" > evidence/reference/image-ref.txt
+      - name: Scan immutable local images against one current Trivy database
+        if: always() && steps.build.outcome == 'success'
+        run: |
+          set -euo pipefail
+          docker pull aquasec/trivy:0.69.3
+          scanner="$(docker image inspect --format '{{index .RepoDigests 0}}' aquasec/trivy:0.69.3)"
+          echo "$scanner" | tee evidence/trivy-scanner.txt
+          mkdir -p "$RUNNER_TEMP/trivy-cache" "$RUNNER_TEMP/image-tars"
+          docker run --rm -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" "$scanner" image --download-db-only
+          docker run --rm -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" "$scanner" --version | tee evidence/trivy-version.txt
+          for variant in candidate reference; do
+            image="mysite-$variant:local"
+            docker image inspect "$image" >/dev/null 2>&1 || continue
+            docker image inspect --format '{{.Id}} {{.Size}}' "$image" > "evidence/$variant/image.txt"
+            docker run --rm --network none --entrypoint dpkg-query "$image" -W > "evidence/$variant/debian-packages.txt"
+            docker save -o "$RUNNER_TEMP/image-tars/$variant.tar" "$image"
+            docker run --rm --network none -v "$RUNNER_TEMP/trivy-cache:/root/.cache/trivy" \
+              -v "$RUNNER_TEMP/image-tars:/images:ro" -v "$PWD/evidence:/evidence" \
+              "$scanner" image --input "/images/$variant.tar" --scanners vuln --skip-db-update --skip-java-db-update --offline-scan --format json --output "/evidence/$variant/trivy.json" --timeout 10m
+          done
+          python - <<'PY' | tee evidence/trivy-summary.md
+          import json, pathlib, collections
+          p = pathlib.Path("evidence")
+          variants = [v for v in ("reference", "candidate") if (p/v/"trivy.json").exists()]
+          counts = {}
+          pairs = {}
+          for v in variants:
+              data = json.loads((p/v/"trivy.json").read_text())
+              entries = [(r,x) for r in data["Results"] for x in (r.get("Vulnerabilities") or [])]
+              pairs[v] = {(r.get("Type"), x["PkgName"], x["VulnerabilityID"]) for r,x in entries}
+              counts[v] = collections.Counter(x.get("Severity","UNKNOWN") for _,x in entries)
+              counts[v]["findings"] = len(entries)
+              counts[v]["unique IDs"] = len({x["VulnerabilityID"] for _,x in entries})
+              counts[v]["image bytes"] = int((p/v/"image.txt").read_text().split()[1])
+              counts[v]["Debian packages"] = len((p/v/"debian-packages.txt").read_text().splitlines())
+          print("| Metric | " + " | ".join(variants) + " |")
+          print("|---|" + "---:|" * len(variants))
+          for k in ("image bytes","Debian packages","findings","unique IDs","CRITICAL","HIGH","MEDIUM","LOW","UNKNOWN"):
+              print("| " + k + " | " + " | ".join(str(counts[v][k]) for v in variants) + " |")
+          if len(variants)==2:
+              for label, keys in [("Removed",pairs["reference"]-pairs["candidate"]),("Added",pairs["candidate"]-pairs["reference"])]:
+                  print(f"\n{label} package/ID pairs: {len(keys)}")
+                  (p/f"trivy-{label.lower()}.txt").write_text("\n".join(f"{t}: {pkg} {vid}" for t,pkg,vid in sorted(keys))+"\n")
+          PY
+          cat evidence/trivy-summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Prepare read-only runtime instrumentation
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/inspection"
+          cat > "$RUNNER_TEMP/inspection/NetServerInspection.pm" <<'PERL'
+          package NetServerInspection;
+          use strict;
+          use warnings;
+          use B ();
+          use Module::Metadata ();
+          use Digest::SHA ();
+          require Starman::Server;
+
+          sub owner {
+              my ($code) = @_;
+              my $gv = B::svref_2object($code)->GV;
+              return $gv->STASH->NAME . '::' . $gv->NAME;
+          }
+
+          sub check {
+              my ($ok, $label) = @_;
+              unless ($ok) {
+                  warn "NETSERVER_INSPECTION_FAIL $label\n";
+                  die "Runtime inspection check failed: $label\n";
+              }
+              warn "NETSERVER_INSPECTION_OK $label\n";
+          }
+
+          sub module_evidence {
+              my ($phase) = @_;
+              my @active = sort grep { m{^(?:Net/Server|Starman)(?:/|\.pm$)} } keys %INC;
+              warn "NETSERVER_EVIDENCE $phase modules=" . join(',', @active) . "\n";
+              my @unexpected = grep { m{^Net/Server/(?:HTTP|PSGI|Thread|Proto/(?:SSL|SSLEAY))\.pm$} } @active;
+              check(!@unexpected, "$phase unused server implementations not loaded");
+          }
+
+          my $original_run = Starman::Server->can('run');
+          my $original_pre_loop = Starman::Server->can('pre_loop_hook');
+          my $original_post_request = Starman::Server->can('post_process_request_hook');
+          my $request_owner = owner(Starman::Server->can('process_request'));
+          my $headers_owner = owner(Starman::Server->can('_read_headers'));
+          my $seen_request = 0;
+
+          {
+              no warnings 'redefine';
+              *Starman::Server::run = sub {
+                  my ($self, $app, $options) = @_;
+                  warn "NETSERVER_EVIDENCE startup uid=$< euid=$> gid=$( egid=$)\n";
+                  check($< == 1000 && $> == 1000, 'unprivileged from initial server startup');
+                  check(!grep({ $_ == 0 } split(/\s+/, "$(" . " " . "$)")), 'no root group at startup');
+                  check($self->isa('Net::Server::PreFork'), 'uses Prefork');
+                  check($request_owner eq 'Starman::Server::process_request', 'Starman owns request handler');
+                  check($headers_owner eq 'Starman::Server::_read_headers', 'Starman owns HTTP header reader');
+                  my $version = Module::Metadata->new_from_module('Starman')->version;
+                  warn "NETSERVER_EVIDENCE Starman=$version Net::Server=$Net::Server::VERSION\n";
+                  check("$version" eq '0.4019' && $Net::Server::VERSION eq '2.017', 'assessed versions');
+                  check(!$options->{ssl} && !$options->{net_server_args}, 'no TLS or custom Net::Server configuration arguments');
+                  goto &$original_run;
+              };
+              *Starman::Server::pre_loop_hook = sub {
+                  my ($self) = @_;
+                  my $cfg = $self->{server};
+                  my @proto = map { $_->NS_proto } @{$cfg->{sock} || []};
+                  warn "NETSERVER_EVIDENCE listening=" . join(',', @proto) .
+                       " serialize=" . ($cfg->{serialize} // 'unset') .
+                       " chroot=" . ($cfg->{chroot} ? 'set' : 'unset') .
+                       " lock_file=" . ($cfg->{lock_file} ? 'set' : 'unset') . "\n";
+                  check(@proto && !grep({ uc($_) ne 'TCP' } @proto), 'TCP only');
+                  check($< == 1000 && $> == 1000, 'still unprivileged after bind');
+                  check(!grep({ $_ == 0 } split(/\s+/, "$(" . " " . "$)")), 'no root group after bind');
+                  check(!$cfg->{chroot}, 'no application-level chroot');
+                  for my $field (qw(allow deny cidr_allow cidr_deny)) {
+                      check(!defined($cfg->{$field}) || (ref($cfg->{$field}) eq 'ARRAY' && !@{$cfg->{$field}}), "no $field rules");
+                  }
+                  check(($cfg->{serialize} // '') eq 'none', 'no flock accept serialization');
+                  module_evidence('pre_loop');
+                  for my $file (qw(Starman/Server.pm Net/Server.pm Net/Server/PreFork.pm Net/Server/Proto/TCP.pm)) {
+                      next unless $INC{$file};
+                      open my $fh, '<:raw', $INC{$file} or die "Cannot open loaded module $file: $!";
+                      my $sha = Digest::SHA->new(256)->addfile($fh)->hexdigest;
+                      close $fh;
+                      warn "NETSERVER_EVIDENCE sha256 $sha $file\n";
+                  }
+                  goto &$original_pre_loop;
+              };
+              *Starman::Server::post_process_request_hook = sub {
+                  if (!$seen_request++) {
+                      module_evidence('after_request');
+                      warn "NETSERVER_EVIDENCE request completed in PID $$\n";
+                  }
+                  goto &$original_post_request;
+              };
+          }
+          1;
+          PERL
+          # Instrument a temporary copy of the test launcher, not the application or image.
+          # The production command stays unchanged; only the test container gets PERL5OPT.
+          python - "$RUNNER_TEMP/baseline-inspection.sh" <<'PY'
+          import pathlib, sys
+          source = pathlib.Path("ci/container-baseline/baseline.sh").read_text()
+          target = 'docker run -d --name "$app" --network "$network"'
+          assert source.count(target) == 1
+          extra = """extra+=(-e PERL5OPT=-MNetServerInspection
+            -e PERL5LIB=/inspection:/app/local/lib/perl5
+            -v "$RUNNER_TEMP/inspection:/inspection:ro")
+          """
+          pathlib.Path(sys.argv[1]).write_text(source.replace(target, extra + "\n" + target))
+          PY
+      - name: Inspect the real application during regression tests
+        id: net_regression
+        run: MYSITE_FUNCTIONAL_TESTS=1 bash "$RUNNER_TEMP/baseline-inspection.sh" mysite-candidate:local evidence/net-server/regression
+      - name: Verify runtime evidence
+        if: always() && steps.net_regression.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          log=evidence/net-server/regression/app.log
+          grep -E 'NETSERVER_(EVIDENCE|INSPECTION_)' "$log" | tee evidence/net-server/runtime-inspection.txt
+          if grep -q NETSERVER_INSPECTION_FAIL "$log"; then exit 1; fi
+          for marker in \
+            'unprivileged from initial server startup' \
+            'no root group at startup' \
+            'assessed versions' \
+            'uses Prefork' \
+            'Starman owns request handler' \
+            'Starman owns HTTP header reader' \
+            'no TLS or custom Net::Server configuration arguments' \
+            'TCP only' \
+            'still unprivileged after bind' \
+            'no root group after bind' \
+            'no application-level chroot' \
+            'no allow rules' 'no deny rules' 'no cidr_allow rules' 'no cidr_deny rules' \
+            'no flock accept serialization' \
+            'pre_loop unused server implementations not loaded' \
+            'after_request unused server implementations not loaded'; do
+            grep -Fq "NETSERVER_INSPECTION_OK $marker" "$log"
+          done
+          grep -q 'NETSERVER_EVIDENCE request completed' "$log"
+          {
+            echo '## Net::Server runtime inspection'
+            echo 'Static assessment is supported by observed server configuration and representative functional tests.'
+            echo 'No exploit payloads were sent. Evidence applies only to these versions and this configuration.'
+            echo '~~~'
+            cat evidence/net-server/runtime-inspection.txt
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify installed version, updater references and file permissions
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --entrypoint sh mysite-candidate:local -ec '
+            id
+            perl -MIO::Socket::SSL -MIO::Socket::SSL::PublicSuffix -MDigest::SHA -e "
+              die qq(Unexpected UID\n) unless \$< == 1000 && \$> == 1000;
+              die qq(Unexpected version\n) unless \$IO::Socket::SSL::VERSION eq q(2.098);
+              my \$file = \$INC{q(IO/Socket/SSL/PublicSuffix.pm)};
+              my @st = stat \$file or die qq(stat failed\n);
+              printf qq(IO::Socket::SSL %s\nPublicSuffix path=%s owner=%d group=%d mode=%04o writable=%d\n),
+                \$IO::Socket::SSL::VERSION, \$file, \$st[4], \$st[5], \$st[2] & 07777, (-w \$file ? 1 : 0);
+              die qq(Updater can write module!\n) if -w \$file;
+              open my \$fh, q(<:raw), \$file or die \$!;
+              print q(PublicSuffix SHA256 ), Digest::SHA->new(256)->addfile(\$fh)->hexdigest, qq(\n);
+              my \$suffix = IO::Socket::SSL::PublicSuffix->default->public_suffix(q(www.example.com));
+              die qq(Built-in suffix lookup failed\n) unless \$suffix eq q(com);
+              print qq(OK built-in suffix lookup, updater source not writable\n);
+            "
+            echo "References to the updater in application executable code and config:"
+            if grep -RInF "update_self_from_url" /app/lib /app/bin /app/config.yml /app/environments; then
+              echo "Unexpected application reference"; exit 1
+            else
+              status=$?; test "$status" -eq 1
+            fi
+            echo "References to updater in installed dependency files (paths only):"
+            grep -RIlF "update_self_from_url" /app/local/lib/perl5 /app/local/bin
+          ' | tee evidence/io-socket-ssl/permissions-and-references.txt
+      - name: Exercise normal TLS with an isolated local fixture
+        run: |
+          set -euo pipefail
+          certdir="$RUNNER_TEMP/ssl-fixture"
+          mkdir -p "$certdir"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=fixture-tls' \
+            -addext 'subjectAltName=DNS:fixture-tls' \
+            -keyout "$certdir/key.pem" -out "$certdir/cert.pem"
+          chmod 644 "$certdir/cert.pem"
+          cat > "$certdir/server.py" <<'PY'
+          import http.server, ssl
+          class Handler(http.server.BaseHTTPRequestHandler):
+              def do_GET(self):
+                  self.send_response(200)
+                  self.end_headers()
+                  self.wfile.write(b"fixture")
+          server = http.server.HTTPServer(("0.0.0.0", 8443), Handler)
+          context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+          context.load_cert_chain("/fixture/cert.pem", "/fixture/key.pem")
+          server.socket = context.wrap_socket(server.socket, server_side=True)
+          server.serve_forever()
+          PY
+          network="mysite-ssl-$GITHUB_RUN_ID"
+          container="$network-fixture"
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true; docker network rm "$network" >/dev/null 2>&1 || true' EXIT
+          docker network create --internal "$network"
+          docker run -d --name "$container" --network "$network" \
+            --network-alias fixture-tls --network-alias wrong-name \
+            -v "$certdir:/fixture:ro" python:3.13-alpine python /fixture/server.py
+          for i in $(seq 1 15); do
+            if docker exec "$container" python -c 'import socket; socket.create_connection(("127.0.0.1",8443),1).close()'; then break; fi
+            sleep 1
+          done
+          docker run --rm --network "$network" -v "$certdir/cert.pem:/fixture/cert.pem:ro" \
+            --entrypoint perl mysite-candidate:local \
+            -MIO::Socket::SSL::PublicSuffix -MLWP::UserAgent -e '
+              no warnings q(redefine);
+              local *IO::Socket::SSL::PublicSuffix::update_self_from_url = sub { die "Unexpected updater invocation\n" };
+              my $ua = LWP::UserAgent->new(timeout => 5, ssl_opts => {
+                SSL_ca_file => "/fixture/cert.pem", verify_hostname => 1,
+              });
+              my $ok = $ua->get("https://fixture-tls:8443/");
+              die "Valid HTTPS request failed: ".$ok->status_line unless $ok->is_success && $ok->decoded_content eq "fixture";
+              print "OK valid HTTPS with correct hostname\n";
+              my $wrong = $ua->get("https://wrong-name:8443/");
+              die "Wrong hostname unexpectedly accepted" if $wrong->is_success;
+              die "Unexpected failure: ".$wrong->status_line unless $wrong->status_line =~ /(?:certificate|hostname|ssl)/i;
+              print "OK wrong hostname rejected: ".$wrong->status_line."\n";
+              print "OK normal TLS requests without invoking the updater\n";
+            ' | tee evidence/io-socket-ssl/tls-test.txt
+      - name: Inspect installed Plack and application configuration
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --entrypoint sh mysite-candidate:local -ec '
+            perl -MModule::Metadata -MDigest::SHA -e "
+              my \$plack = Module::Metadata->new_from_module(q(Plack)) or die qq(Plack missing\n);
+              die qq(Unexpected Plack version\n) unless \$plack->version eq q(1.0057);
+              my \$module = Module::Metadata->new_from_module(q(Plack::Middleware::XSendfile)) or die qq(XSendfile missing\n);
+              my \$path = \$module->filename;
+              open my \$fh, q(<:raw), \$path or die \$!;
+              print qq(Plack ), \$plack->version, qq(\nXSendfile present: \$path\nSHA256 ), Digest::SHA->new(256)->addfile(\$fh)->hexdigest, qq(\n);
+            "
+            if grep -RInEi "XSendfile|X-Sendfile|X-Accel-(Redirect|Mapping)" /app/lib /app/bin /app/config.yml /app/environments; then
+              echo "Application has a sendfile reference; review required"; exit 1
+            else
+              status=$?; test "$status" -eq 1
+            fi
+            echo "OK no XSendfile or X-Accel references in application code and configuration"
+          ' | tee evidence/plack/source-inspection.txt
+      - name: Prepare read-only runtime instrumentation
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/inspection"
+          cat > "$RUNNER_TEMP/inspection/PlackInspection.pm" <<'PERL'
+          package PlackInspection;
+          use strict;
+          use warnings;
+          require Starman::Server;
+          my $original_pre_loop = Starman::Server->can('pre_loop_hook');
+          my $original_post_request = Starman::Server->can('post_process_request_hook');
+          sub inspect {
+              my ($phase) = @_;
+              if (exists $INC{'Plack/Middleware/XSendfile.pm'}) {
+                  warn "PLACK_INSPECTION_FAIL $phase XSendfile loaded\n";
+                  die "Unexpected XSendfile module in request path\n";
+              }
+              warn "PLACK_INSPECTION_OK $phase pid=$$ XSendfile not loaded\n";
+          }
+          {
+              no warnings 'redefine';
+              *Starman::Server::pre_loop_hook = sub {
+                  inspect('pre_loop');
+                  goto &$original_pre_loop;
+              };
+              *Starman::Server::post_process_request_hook = sub {
+                  inspect('after_request');
+                  goto &$original_post_request;
+              };
+          }
+          1;
+          PERL
+          python - "$RUNNER_TEMP/baseline-inspection.sh" <<'PY'
+          import pathlib, sys
+          source = pathlib.Path("ci/container-baseline/baseline.sh").read_text()
+          target = 'docker run -d --name "$app" --network "$network"'
+          assert source.count(target) == 1
+          extra = """extra+=(-e PERL5OPT=-MPlackInspection
+            -e PERL5LIB=/inspection:/app/local/lib/perl5
+            -v "$RUNNER_TEMP/inspection:/inspection:ro")
+          """
+          pathlib.Path(sys.argv[1]).write_text(source.replace(target, extra + "\n" + target))
+          PY
+      - name: Run real MySite regression requests and observe loaded modules
+        id: plack_regression
+        run: MYSITE_FUNCTIONAL_TESTS=1 bash "$RUNNER_TEMP/baseline-inspection.sh" mysite-candidate:local evidence/plack/regression
+      - name: Verify runtime evidence
+        if: always() && steps.plack_regression.outcome != 'skipped'
+        run: |
+          set -euo pipefail
+          log=evidence/plack/regression/app.log
+          grep -E 'PLACK_INSPECTION_(OK|FAIL)' "$log" | tee evidence/plack/runtime-inspection.txt
+          if grep -q PLACK_INSPECTION_FAIL "$log"; then exit 1; fi
+          grep -q 'PLACK_INSPECTION_OK pre_loop' "$log"
+          grep -q 'PLACK_INSPECTION_OK after_request' "$log"
+          count="$(grep -c 'PLACK_INSPECTION_OK after_request' "$log")"
+          echo "Observed $count completed request hooks without XSendfile loaded" | tee -a evidence/plack/runtime-inspection.txt
+          grep -F 'uploaded image served' evidence/plack/regression/functional.tap
+          echo "Plack inspection passed; XSendfile is installed but was not loaded at startup or after the representative requests." >> "$GITHUB_STEP_SUMMARY"
+      - name: Inspect exact installed source and temporary directory context
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --entrypoint perl mysite-candidate:local -MFile::Temp -MFile::Spec -MDigest::SHA -e '
+            die "Unexpected Perl $^V" unless $^V eq v5.44.0;
+            die "Unexpected File::Temp $File::Temp::VERSION" unless $File::Temp::VERSION eq "0.2312";
+            my $file = $INC{"File/Temp.pm"};
+            open my $fh, "<", $file or die $!;
+            binmode $fh;
+            print "Perl $^V\nFile::Temp $File::Temp::VERSION $file\nSHA256 ", Digest::SHA->new(256)->addfile($fh)->hexdigest, "\n";
+            print "UID=$< EUID=$> GID=$( EGID=$)\n";
+            printf "Default safety level=%s STANDARD=%s MEDIUM=%s HIGH=%s\n", File::Temp->safe_level, File::Temp::STANDARD(), File::Temp::MEDIUM(), File::Temp::HIGH();
+            my $dir = File::Spec->tmpdir;
+            my @s = stat $dir;
+            printf "Default temp directory=%s owner=%d group=%d mode=%04o\n", $dir, $s[4], $s[5], $s[2] & 07777;
+          ' | tee evidence/file-temp/runtime.txt
+          docker run --rm --network none --entrypoint sh mysite-candidate:local -c '
+            grep -RnE "File::Temp|safe_level|_is_(very)?safe" /app/lib /app/bin /app/config.yml /app/environments || test "$?" -eq 1
+            f=$(perl -MFile::Temp -e '"'"'print $INC{"File/Temp.pm"}'"'"')
+            grep -nE "sub (safe_level|_is_safe|_is_verysafe|_gettemp)|(_is_safe|_is_verysafe|safe_level)\(" "$f"
+          ' | tee evidence/file-temp/source-references.txt
+      - name: Prepare test-only call probe
+        run: |
+          set -euo pipefail
+          mkdir -p ci/container-baseline/Devel "$RUNNER_TEMP/probe"
+          cat > ci/container-baseline/Devel/MySiteTempProbe.pm <<'PERL'
+          package Devel::MySiteTempProbe;
+          use B ();
+          sub import {}
+          package DB;
+          our %reported;
+          sub DB {}
+          sub sub {
+              my $target = $DB::sub;
+              if (!$reported{$$} && $INC{'File/Temp.pm'} && defined $File::Temp::VERSION) {
+                  $reported{$$} = 1;
+                  print STDERR "TEMP_LOADED pid=$$ version=$File::Temp::VERSION\n";
+              }
+              my $name = $target;
+              if (ref($target)) {
+                  my $b = B::svref_2object($target);
+                  if ($b->isa('B::CV')) {
+                      my $gv = $b->GV;
+                      $name = $gv->STASH->NAME . '::' . $gv->NAME if $gv->isa('B::GV');
+                  }
+              }
+              if (!ref($name) && $name =~ /^File::Temp(?:::|$)/) {
+                  my $phase = -e '/tmp/mysite-temp-request-phase' ? 'requests' : 'startup';
+                  my $caller = scalar(caller()) // 'unknown';
+                  # No file names, contents, credentials or other application arguments.
+                  my $setter = $name eq 'File::Temp::safe_level' && @_ > 1 ? 'yes' : 'no';
+                  print STDERR "TEMP_CALL pid=$$ phase=$phase name=$name caller=$caller setter=$setter\n";
+              }
+              goto &$target;
+          }
+          1;
+          PERL
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("ci/container-baseline/baseline.sh")
+          text = p.read_text()
+          anchor = '\nstatus=0\n'
+          assert text.count(anchor) == 1
+          p.write_text(text.replace(anchor, '\ndocker exec "$app" touch /tmp/mysite-temp-request-phase\nstatus=0\n'))
+          PY
+          cat > "$RUNNER_TEMP/probe/Dockerfile" <<'DOCKER'
+          FROM mysite-candidate:local
+          CMD ["perl", "-I/ci", "-d:MySiteTempProbe", "/app/local/bin/plackup", "-s", "Starman", "-p", "5000", "-E", "production", "bin/app.psgi"]
+          DOCKER
+          docker build -t mysite-candidate:temp-probe "$RUNNER_TEMP/probe"
+      - name: Positive control with ordinary and enhanced safety checks
+        run: |
+          set -euo pipefail
+          docker run --rm --network none -v "$PWD/ci/container-baseline:/ci:ro" --entrypoint perl mysite-candidate:temp-probe \
+            -I/ci -d:MySiteTempProbe -MFile::Temp -e '
+              my ($fh, $file) = File::Temp::tempfile(UNLINK => 1);
+              close $fh or die $!;
+              die "Could not select MEDIUM" unless File::Temp->safe_level(File::Temp::MEDIUM()) == File::Temp::MEDIUM();
+              my ($fh2, $file2) = File::Temp::tempfile(UNLINK => 1);
+              close $fh2 or die $!;
+            ' 2>&1 | tee evidence/file-temp/positive-control.log
+          grep -E '^TEMP_CALL .*name=File::Temp::tempfile ' evidence/file-temp/positive-control.log
+          grep -E '^TEMP_CALL .*name=File::Temp::_is_safe ' evidence/file-temp/positive-control.log
+      - name: Observe actual server calls during all regression requests
+        run: MYSITE_FUNCTIONAL_TESTS=1 bash ci/container-baseline/baseline.sh mysite-candidate:temp-probe evidence/file-temp/instrumented
+      - name: Summarize File Temp usage and safety check invocation
+        if: always()
+        run: |
+          set -euo pipefail
+          python - <<'PY' | tee evidence/file-temp/usage-summary.txt
+          from pathlib import Path
+          from collections import Counter
+          import re
+          log = Path("evidence/file-temp/instrumented/app.log")
+          if not log.exists():
+              raise SystemExit("No instrumented server evidence; usage unknown.")
+          text = log.read_text()
+          loaded = set(re.findall(r"TEMP_LOADED pid=(\d+) version=(\S+)", text))
+          calls = Counter(re.findall(r"TEMP_CALL pid=\d+ phase=(\w+) name=(\S+) caller=(\S+) setter=(\w+)", text))
+          print("Observed module loads:", sorted(loaded))
+          print("Startup calls:", sum(v for (phase, *_), v in calls.items() if phase == "startup"))
+          print("Request phase calls:", sum(v for (phase, *_), v in calls.items() if phase == "requests"))
+          for (phase, name, caller, setter), count in sorted(calls.items()):
+              print(f"{phase:10} {name:42} caller={caller} setter={setter} count={count}")
+          print("Calls to _is_safe / _is_verysafe:", sum(v for (_, name, _, _), v in calls.items() if name in ("File::Temp::_is_safe", "File::Temp::_is_verysafe")))
+          print("Safety level setters:", sum(v for (_, name, _, setter), v in calls.items() if name == "File::Temp::safe_level" and setter == "yes"))
+          print("Scope: fixture server only; not exhaustive coverage, no exploit tests, no live pod.")
+          assert len(loaded) > 0, "No File::Temp loads observed"
+          assert not any(name in ("File::Temp::_is_safe", "File::Temp::_is_verysafe") or (name == "File::Temp::safe_level" and setter == "yes") for (_, name, _, setter) in calls), "File::Temp assumptions changed; review required"
+          PY
+          cat evidence/file-temp/usage-summary.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysite-container-validation
+          path: evidence/
+          retention-days: 30
+          if-no-files-found: warn

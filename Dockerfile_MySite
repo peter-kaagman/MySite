@@ -1,5 +1,6 @@
 # Multi-stage Dockerfile for MySite Dancer2 application
-FROM perl:5.40 AS builder
+# Tested Perl 5.44.0 builder, amd64. Upgrade builder and runtime together.
+FROM perl@sha256:0b1b2f1ceae4b6c4afba7a038f17a7768f5c803fbd7683ae563319a1488257b4 AS builder
 
 # Install system dependencies
 RUN apt-get update && apt-get install -y \
@@ -17,47 +18,107 @@ RUN apt-get update && apt-get install -y \
 
 WORKDIR /app
 
-# Copy cpanfile and install Perl dependencies
+# Install build-only dependency manager; do not copy it to production.
+RUN cpanm --notest Carton@v1.0.35
+
+# Use the version-controlled Carton snapshot, not a fresh CPAN resolution.
+# Limit optional Imager bundled backends to FT2 and the supported GIF/JPEG/PNG codecs.
+# WEBP is a separate locked distribution; no TIFF backend is needed.
 COPY cpanfile cpanfile.snapshot ./
-RUN cpanm --installdeps --notest .
+RUN sha256sum cpanfile.snapshot > /tmp/mysite-snapshot.sha256 && \
+    IM_ENABLE=FT2,GIF,JPEG,PNG carton install --deployment --without develop && \
+    sha256sum -c /tmp/mysite-snapshot.sha256 && \
+    test -x /app/local/bin/plackup && \
+    rm /tmp/mysite-snapshot.sha256
 
 # Copy application code
 COPY . .
 
-# Production stage
-FROM perl:5.40-slim
+# Record the build interpreter's ABI for the isolated runtime.
+RUN perl -MConfig -e 'print join("\n", @Config{qw(version archname useithreads usemultiplicity ptrsize ivsize byteorder use64bitint)}), "\n"' > /tmp/mysite-perl-abi
 
-# Install runtime dependencies only
-RUN apt-get update && apt-get install -y \
-    libssl3 \
+# Use the same upstream interpreter as the working Carton candidate.
+# Only its selected executables and Perl libraries cross into the final stage.
+FROM perl@sha256:311edb9f310796efdf213c43a44c4456d81c0b1c4357e76d3051a6e54b7c604c AS perl-runtime
+RUN mkdir /tmp/mysite-bin && \
+    install -m 0755 "$(command -v perl)" /tmp/mysite-bin/perl && \
+    install -m 0755 "$(command -v prove)" /tmp/mysite-bin/prove
+
+# Fresh Debian runtime; development packages are never installed here.
+FROM debian@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates \
+    netbase \
+    tzdata \
+    libssl3t64 \
+    libcrypt1 \
+    zlib1g \
+    libyaml-0-2 \
+    libuuid1 \
+    libstdc++6 \
     sqlite3 \
+    pandoc \
     libwebp7 \
     libwebpmux3 \
-    pandoc \
-    libjpeg-dev \
-    libpng16-16 \
+    libjpeg62-turbo \
+    libpng16-16t64 \
     libgif7 \
+    libfreetype6 \
     && rm -rf /var/lib/apt/lists/*
 
-# Create non-root user
 RUN useradd -m -u 1000 dancer && \
     mkdir -p /app/logs /app/sessions && \
     chown -R dancer:dancer /app
 
 WORKDIR /app
+COPY --from=perl-runtime /tmp/mysite-bin/ /usr/local/bin/
+COPY --from=perl-runtime /usr/local/lib/perl5 /usr/local/lib/perl5
+COPY --from=builder /app/local /app/local
+COPY --from=builder /tmp/mysite-perl-abi /tmp/mysite-perl-abi
+ENV PERL5LIB=/app/local/lib/perl5
+ENV PATH="/app/local/bin:${PATH}"
 
-# Copy Perl modules from builder
-COPY --from=builder /usr/local/lib/perl5 /usr/local/lib/perl5
-COPY --from=builder /usr/local/bin /usr/local/bin
-
-# Ensure direct JSON.pm users are available in the runtime image.
-RUN cpanm --notest JSON
+# Reject an incompatible interpreter, missing shared libraries, and build tools.
+RUN set -e; \
+    perl -MConfig -e 'print join("\n", @Config{qw(version archname useithreads usemultiplicity ptrsize ivsize byteorder use64bitint)}), "\n"' > /tmp/runtime-abi; \
+    cmp /tmp/mysite-perl-abi /tmp/runtime-abi; \
+    cat /tmp/runtime-abi; \
+    perl -MJSON -e 'die "JSON is outside Carton local tree" unless $INC{"JSON.pm"} =~ m{^/app/local/}; print "JSON $JSON::VERSION\n"'; \
+    ldd /usr/local/bin/perl > /tmp/runtime-ldd; \
+    find /usr/local/lib/perl5 /app/local/lib/perl5 -name '*.so' -type f -exec sh -c 'for module do printf "%s\n" "$module"; ldd "$module" || exit 1; done' sh {} + >> /tmp/runtime-ldd; \
+    if grep 'not found' /tmp/runtime-ldd; then cat /tmp/runtime-ldd; exit 1; fi; \
+    for tool in gcc make cpanm carton; do \
+      if command -v "$tool"; then echo "Unexpected build tool: $tool"; exit 1; fi; \
+    done; \
+    dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' | awk '$1 == "installed" && ($2 ~ /-dev(:|$)/ || $2 == "linux-libc-dev") { print "Unexpected development package:", $2; found=1 } END { exit found }'; \
+    rm /tmp/mysite-perl-abi /tmp/runtime-abi /tmp/runtime-ldd
 
 # Copy application files
 COPY --chown=dancer:dancer . .
 
 # Switch to non-root user
 USER dancer
+
+# Verify supported image codecs with real in-memory encode/decode roundtrips.
+# Reject TIFF and its native dependencies rather than silently accepting a larger attack surface.
+RUN set -e; \
+    perl -MImager -MModule::Metadata -e ' \
+      for my $format (qw(jpeg png gif webp)) { \
+        my $image = Imager->new(xsize => 8, ysize => 8, channels => 3); \
+        $image->box(filled => 1, color => "red") or die $image->errstr; \
+        my $data; \
+        $image->write(data => \$data, type => $format) or die "$format write: " . $image->errstr; \
+        my $decoded = Imager->new; \
+        $decoded->read(data => $data) or die "$format read: " . $decoded->errstr; \
+        die "$format dimensions" unless $decoded->getwidth == 8 && $decoded->getheight == 8; \
+        print "$format encode/decode OK\n"; \
+      } \
+      die "Unexpected Imager TIFF module" if Module::Metadata->find_module_by_name("Imager::File::TIFF"); \
+      my $image = Imager->new(xsize => 8, ysize => 8); \
+      my $data; \
+      die "Unexpected TIFF encoder" if $image->write(data => \$data, type => "tiff"); \
+      print "TIFF module and encoder absent\n";'; \
+    dpkg-query -W -f='${db:Status-Status} ${binary:Package}\n' | awk '$1 == "installed" && ($2 ~ /^libtiff6(:|$)/ || $2 ~ /^libjbig0(:|$)/ || $2 ~ /^libtiff-tools(:|$)/) {print "Unexpected TIFF dependency:", $2; exit 1}'
 
 # Expose Plack default port
 EXPOSE 5000

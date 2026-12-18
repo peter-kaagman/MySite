@@ -83,6 +83,20 @@ DISTRIBUTIONS
       Moo 0
       Moo::Role 0
       Path::Tiny 0
+  CPAN-Meta-YAML-0.021
+    pathname: E/ET/ETHER/CPAN-Meta-YAML-0.021.tar.gz
+    provides:
+      CPAN::Meta::YAML 0.021
+    requirements:
+      B 0
+      Carp 0
+      Exporter 0
+      ExtUtils::MakeMaker 6.17
+      Fcntl 0
+      Scalar::Util 0
+      perl 5.008001
+      strict 0
+      warnings 0
   Cache-Memcached-1.30
     pathname: D/DO/DORMANDO/Cache-Memcached-1.30.tar.gz
     provides:
@@ -263,11 +277,12 @@ DISTRIBUTIONS
       Module::Build::Tiny 0.035
       URI::Escape 0
       perl 5.008001
-  Cpanel-JSON-XS-4.40
-    pathname: R/RU/RURBAN/Cpanel-JSON-XS-4.40.tar.gz
+  Cpanel-JSON-XS-4.85
+    pathname: R/RU/RURBAN/Cpanel-JSON-XS-4.85.tar.gz
     provides:
-      Cpanel::JSON::XS 4.40
-      Cpanel::JSON::XS::Type undef
+      Cpanel::JSON::XS 4.85
+      Cpanel::JSON::XS::Boolean 4.85
+      Cpanel::JSON::XS::Type 4.85
     requirements:
       Carp 0
       Config 0
@@ -279,10 +294,10 @@ DISTRIBUTIONS
       overload 0
       strict 0
       warnings 0
-  Crypt-URandom-0.54
-    pathname: D/DD/DDICK/Crypt-URandom-0.54.tar.gz
+  Crypt-URandom-0.55
+    pathname: D/DD/DDICK/Crypt-URandom-0.55.tar.gz
     provides:
-      Crypt::URandom 0.54
+      Crypt::URandom 0.55
     requirements:
       Carp 1.26
       English 0
@@ -310,80 +325,35 @@ DISTRIBUTIONS
       Test::More 0.88
       Tie::Hash 0
       perl 5.006
-  DBI-1.647
-    pathname: H/HM/HMBRAND/DBI-1.647.tgz
+  DBI-1.656
+    pathname: H/HM/HMBRAND/DBI-1.656.tgz
     provides:
       Bundle::DBI 12.008696
-      DBD::DBM 0.08
-      DBD::DBM::Statement 0.08
-      DBD::DBM::Table 0.08
-      DBD::DBM::db 0.08
-      DBD::DBM::dr 0.08
-      DBD::DBM::st 0.08
+      DBD::DBM 1.656
       DBD::ExampleP 12.014311
-      DBD::ExampleP::db 12.014311
-      DBD::ExampleP::dr 12.014311
-      DBD::ExampleP::st 12.014311
-      DBD::File 0.44
-      DBD::File::DataSource::File 0.44
-      DBD::File::DataSource::Stream 0.44
-      DBD::File::Statement 0.44
-      DBD::File::Table 0.44
-      DBD::File::TableSource::FileSystem 0.44
-      DBD::File::db 0.44
-      DBD::File::dr 0.44
-      DBD::File::st 0.44
+      DBD::File 1.656
       DBD::Gofer 0.015327
       DBD::Gofer::Policy::Base 0.010088
       DBD::Gofer::Policy::classic 0.010088
       DBD::Gofer::Policy::pedantic 0.010088
       DBD::Gofer::Policy::rush 0.010088
       DBD::Gofer::Transport::Base 0.014121
-      DBD::Gofer::Transport::corostream undef
+      DBD::Gofer::Transport::corostream 2.165300
       DBD::Gofer::Transport::null 0.010088
       DBD::Gofer::Transport::pipeone 0.010088
       DBD::Gofer::Transport::stream 0.014599
-      DBD::Gofer::db 0.015327
-      DBD::Gofer::dr 0.015327
-      DBD::Gofer::st 0.015327
       DBD::Mem 0.001
-      DBD::Mem::DataSource 0.001
-      DBD::Mem::Statement 0.001
-      DBD::Mem::Table 0.001
-      DBD::Mem::db 0.001
-      DBD::Mem::dr 0.001
-      DBD::Mem::st 0.001
       DBD::NullP 12.014715
-      DBD::NullP::db 12.014715
-      DBD::NullP::dr 12.014715
-      DBD::NullP::st 12.014715
       DBD::Proxy 0.2004
-      DBD::Proxy::RPC::PlClient 0.2004
-      DBD::Proxy::db 0.2004
-      DBD::Proxy::dr 0.2004
-      DBD::Proxy::st 0.2004
       DBD::Sponge 12.010003
-      DBD::Sponge::db 12.010003
-      DBD::Sponge::dr 12.010003
-      DBD::Sponge::st 12.010003
-      DBDI 12.015129
-      DBI 1.647
+      DBI 1.656
       DBI::Const::GetInfo::ANSI 2.008697
       DBI::Const::GetInfo::ODBC 2.011374
       DBI::Const::GetInfoReturn 2.008697
       DBI::Const::GetInfoType 2.008697
       DBI::DBD 12.015129
       DBI::DBD::Metadata 2.014214
-      DBI::DBD::SqlEngine 0.06
-      DBI::DBD::SqlEngine::DataSource 0.06
-      DBI::DBD::SqlEngine::Statement 0.06
-      DBI::DBD::SqlEngine::Table 0.06
-      DBI::DBD::SqlEngine::TableSource 0.06
-      DBI::DBD::SqlEngine::TieMeta 0.06
-      DBI::DBD::SqlEngine::TieTables 0.06
-      DBI::DBD::SqlEngine::db 0.06
-      DBI::DBD::SqlEngine::dr 0.06
-      DBI::DBD::SqlEngine::st 0.06
+      DBI::DBD::SqlEngine 1.656
       DBI::Gofer::Execute 0.014283
       DBI::Gofer::Request 0.012537
       DBI::Gofer::Response 0.011566
@@ -399,19 +369,14 @@ DISTRIBUTIONS
       DBI::ProfileDumper::Apache 2.014121
       DBI::ProfileSubs 0.009396
       DBI::ProxyServer 0.3005
-      DBI::ProxyServer::db 0.3005
-      DBI::ProxyServer::dr 0.3005
-      DBI::ProxyServer::st 0.3005
+      DBI::PurePerl 2.014286
       DBI::SQL::Nano 1.015544
-      DBI::SQL::Nano::Statement_ 1.015544
-      DBI::SQL::Nano::Table_ 1.015544
       DBI::Util::CacheMemory 0.010315
-      DBI::Util::_accessor 0.009479
-      DBI::common 1.647
     requirements:
       ExtUtils::MakeMaker 6.48
-      Test::Simple 0.90
-      perl 5.008001
+      Module::Load 0.22
+      Test::Simple 0.96
+      perl 5.012000
   DBICx-Sugar-0.0200
     pathname: I/IR/IRONCAMEL/DBICx-Sugar-0.0200.tar.gz
     provides:
@@ -616,88 +581,86 @@ DISTRIBUTIONS
       curry 1.000000
       namespace::clean 0.23
       perl 5.008001
-  Dancer2-2.0.1
-    pathname: C/CR/CROMEDOME/Dancer2-2.0.1.tar.gz
+  Dancer2-2.3.1
+    pathname: B/BI/BIGPRESH/Dancer2-2.3.1.tar.gz
     provides:
-      Dancer2 v2.0.1
-      Dancer2::CLI v2.0.1
-      Dancer2::CLI::Gen v2.0.1
-      Dancer2::CLI::Version v2.0.1
-      Dancer2::ConfigReader v2.0.1
-      Dancer2::ConfigReader::Config::Any v2.0.1
-      Dancer2::ConfigUtils v2.0.1
-      Dancer2::Core v2.0.1
-      Dancer2::Core::App v2.0.1
-      Dancer2::Core::Cookie v2.0.1
-      Dancer2::Core::DSL v2.0.1
-      Dancer2::Core::Dispatcher v2.0.1
-      Dancer2::Core::Error v2.0.1
-      Dancer2::Core::Factory v2.0.1
-      Dancer2::Core::HTTP v2.0.1
-      Dancer2::Core::Hook v2.0.1
-      Dancer2::Core::MIME v2.0.1
-      Dancer2::Core::Request v2.0.1
-      Dancer2::Core::Request::Upload v2.0.1
-      Dancer2::Core::Response v2.0.1
-      Dancer2::Core::Response::Delayed v2.0.1
-      Dancer2::Core::Role::ConfigReader v2.0.1
-      Dancer2::Core::Role::DSL v2.0.1
-      Dancer2::Core::Role::Engine v2.0.1
-      Dancer2::Core::Role::Handler v2.0.1
-      Dancer2::Core::Role::HasConfig v2.0.1
-      Dancer2::Core::Role::HasEnvironment v2.0.1
-      Dancer2::Core::Role::HasLocation v2.0.1
-      Dancer2::Core::Role::Hookable v2.0.1
-      Dancer2::Core::Role::Logger v2.0.1
-      Dancer2::Core::Role::Serializer v2.0.1
-      Dancer2::Core::Role::SessionFactory v2.0.1
-      Dancer2::Core::Role::SessionFactory::File v2.0.1
-      Dancer2::Core::Role::StandardResponses v2.0.1
-      Dancer2::Core::Role::Template v2.0.1
-      Dancer2::Core::Route v2.0.1
-      Dancer2::Core::Runner v2.0.1
-      Dancer2::Core::Session v2.0.1
-      Dancer2::Core::Time v2.0.1
-      Dancer2::Core::Types v2.0.1
-      Dancer2::FileUtils v2.0.1
-      Dancer2::Handler::AutoPage v2.0.1
-      Dancer2::Handler::File v2.0.1
-      Dancer2::Logger::Capture v2.0.1
-      Dancer2::Logger::Capture::Trap v2.0.1
-      Dancer2::Logger::Console v2.0.1
-      Dancer2::Logger::Diag v2.0.1
-      Dancer2::Logger::File v2.0.1
-      Dancer2::Logger::Note v2.0.1
-      Dancer2::Logger::Null v2.0.1
-      Dancer2::Plugin v2.0.1
-      Dancer2::Serializer::Dumper v2.0.1
-      Dancer2::Serializer::JSON v2.0.1
-      Dancer2::Serializer::Mutable v2.0.1
-      Dancer2::Serializer::YAML v2.0.1
-      Dancer2::Session::Simple v2.0.1
-      Dancer2::Session::YAML v2.0.1
-      Dancer2::Template::TemplateToolkit v2.0.1
-      Dancer2::Template::Tiny v2.0.1
-      Dancer2::Test v2.0.1
+      Dancer2 v2.3.1
+      Dancer2::CLI v2.3.1
+      Dancer2::CLI::Gen v2.3.1
+      Dancer2::CLI::Version v2.3.1
+      Dancer2::ConfigReader v2.3.1
+      Dancer2::ConfigReader::Config::Any v2.3.1
+      Dancer2::ConfigUtils v2.3.1
+      Dancer2::Core v2.3.1
+      Dancer2::Core::App v2.3.1
+      Dancer2::Core::Cookie v2.3.1
+      Dancer2::Core::DSL v2.3.1
+      Dancer2::Core::Dispatcher v2.3.1
+      Dancer2::Core::Error v2.3.1
+      Dancer2::Core::Factory v2.3.1
+      Dancer2::Core::HTTP v2.3.1
+      Dancer2::Core::Hook v2.3.1
+      Dancer2::Core::MIME v2.3.1
+      Dancer2::Core::Request v2.3.1
+      Dancer2::Core::Request::Upload v2.3.1
+      Dancer2::Core::Response v2.3.1
+      Dancer2::Core::Response::Delayed v2.3.1
+      Dancer2::Core::Role::ConfigReader v2.3.1
+      Dancer2::Core::Role::DSL v2.3.1
+      Dancer2::Core::Role::Engine v2.3.1
+      Dancer2::Core::Role::Handler v2.3.1
+      Dancer2::Core::Role::HasConfig v2.3.1
+      Dancer2::Core::Role::HasEnvironment v2.3.1
+      Dancer2::Core::Role::HasLocation v2.3.1
+      Dancer2::Core::Role::Hookable v2.3.1
+      Dancer2::Core::Role::Logger v2.3.1
+      Dancer2::Core::Role::Serializer v2.3.1
+      Dancer2::Core::Role::SessionFactory v2.3.1
+      Dancer2::Core::Role::SessionFactory::File v2.3.1
+      Dancer2::Core::Role::StandardResponses v2.3.1
+      Dancer2::Core::Role::Template v2.3.1
+      Dancer2::Core::Route v2.3.1
+      Dancer2::Core::Runner v2.3.1
+      Dancer2::Core::Session v2.3.1
+      Dancer2::Core::Time v2.3.1
+      Dancer2::Core::Types v2.3.1
+      Dancer2::FileUtils v2.3.1
+      Dancer2::Handler::AutoPage v2.3.1
+      Dancer2::Handler::File v2.3.1
+      Dancer2::Logger::Capture v2.3.1
+      Dancer2::Logger::Capture::Trap v2.3.1
+      Dancer2::Logger::Console v2.3.1
+      Dancer2::Logger::Diag v2.3.1
+      Dancer2::Logger::File v2.3.1
+      Dancer2::Logger::Note v2.3.1
+      Dancer2::Logger::Null v2.3.1
+      Dancer2::Plugin v2.3.1
+      Dancer2::Serializer::JSON v2.3.1
+      Dancer2::Serializer::Mutable v2.3.1
+      Dancer2::Serializer::YAML v2.3.1
+      Dancer2::Session::Simple v2.3.1
+      Dancer2::Session::YAML v2.3.1
+      Dancer2::Template::TemplateToolkit v2.3.1
+      Dancer2::Template::Tiny v2.3.1
+      Dancer2::Test v2.3.1
     requirements:
       Attribute::Handlers 0
-      CLI::Osprey 0
+      CLI::Osprey 0.09
       CPAN::Meta::Requirements 2.120620
       Carp 0
       Clone 0
       Config::Any 0
+      Crypt::URandom 0.36
       Data::Censor 0.04
       Digest::SHA 0
       Encode 0
       Exporter 5.57
       Exporter::Tiny 0
       ExtUtils::MakeMaker 0
-      File::Basename 0
       File::Copy 0
       File::Path 0
       File::Share 0
       File::ShareDir::Install 0.06
-      File::Spec 0
       File::Temp 0
       File::Which 0
       HTTP::Date 0
@@ -731,7 +694,7 @@ DISTRIBUTIONS
       Type::Tiny 1.000006
       Types::Standard 0
       URI::Escape 0
-      YAML 0.86
+      YAML 1.30
       parent 0
       perl 5.014
   Dancer2-Logger-Console-Colored-0.008
@@ -1599,16 +1562,16 @@ DISTRIBUTIONS
       perl 5.012
       strict 0
       warnings 0
-  HTML-Parser-3.83
-    pathname: O/OA/OALDERS/HTML-Parser-3.83.tar.gz
+  HTML-Parser-3.87
+    pathname: O/OA/OALDERS/HTML-Parser-3.87.tar.gz
     provides:
-      HTML::Entities 3.83
-      HTML::Filter 3.83
-      HTML::HeadParser 3.83
-      HTML::LinkExtor 3.83
-      HTML::Parser 3.83
-      HTML::PullParser 3.83
-      HTML::TokeParser 3.83
+      HTML::Entities 3.87
+      HTML::Filter 3.87
+      HTML::HeadParser 3.87
+      HTML::LinkExtor 3.87
+      HTML::Parser 3.87
+      HTML::PullParser 3.87
+      HTML::TokeParser 3.87
     requirements:
       Carp 0
       Exporter 0
@@ -1642,10 +1605,10 @@ DISTRIBUTIONS
       locale 0
       perl 5.008001
       strict 0
-  HTTP-Date-6.06
-    pathname: O/OA/OALDERS/HTTP-Date-6.06.tar.gz
+  HTTP-Date-6.08
+    pathname: O/OA/OALDERS/HTTP-Date-6.08.tar.gz
     provides:
-      HTTP::Date 6.06
+      HTTP::Date 6.08
     requirements:
       Exporter 0
       ExtUtils::MakeMaker 0
@@ -1737,32 +1700,14 @@ DISTRIBUTIONS
       ExtUtils::MakeMaker 0
       HTTP::Headers 6
       perl 5.008001
-  HTTP-Parser-XS-0.17
-    pathname: K/KA/KAZUHO/HTTP-Parser-XS-0.17.tar.gz
+  HTTP-Parser-XS-0.18
+    pathname: K/KA/KAZUHO/HTTP-Parser-XS-0.18.tar.gz
     provides:
-      HTTP::Parser::XS 0.17
+      HTTP::Parser::XS 0.18
       HTTP::Parser::XS::PP undef
     requirements:
       ExtUtils::MakeMaker 6.36
       Test::More 0.96
-  HTTP-XSCookies-0.000021
-    pathname: G/GO/GONZUS/HTTP-XSCookies-0.000021.tar.gz
-    provides:
-      HTTP::XSCookies 0.000021
-    requirements:
-      ExtUtils::MakeMaker 0
-      XSLoader 0
-      perl 5.008009
-  HTTP-XSHeaders-0.400005
-    pathname: X/XS/XSAWYERX/HTTP-XSHeaders-0.400005.tar.gz
-    provides:
-      HTTP::XSHeaders 0.400005
-    requirements:
-      Exporter 5.57
-      ExtUtils::MakeMaker 0
-      HTTP::Date 0
-      XSLoader 0
-      perl 5.008009
   Hash-Merge-0.302
     pathname: H/HE/HERMES/Hash-Merge-0.302.tar.gz
     provides:
@@ -2012,74 +1957,50 @@ DISTRIBUTIONS
     requirements:
       ExtUtils::MakeMaker 0
       perl 5.004
-  Imager-1.029
-    pathname: T/TO/TONYC/Imager-1.029.tar.gz
+  Imager-1.041
+    pathname: T/TO/TONYC/Imager-1.041.tar.gz
     provides:
-      Imager 1.029
+      Imager 1.041
       Imager::Color 1.015
       Imager::Color::Float 1.008
       Imager::Color::Table 1.004
-      Imager::CountColor 0.03
-      Imager::Expr 1.008
+      Imager::CountColor 0.04
+      Imager::Expr 1.009
       Imager::Expr::Assem 1.004
-      Imager::Expr::Infix 1.008
-      Imager::Expr::Postfix 1.008
-      Imager::ExtUtils 1.003
-      Imager::FORMATS 1.029
+      Imager::Expr::Infix 1.009
+      Imager::Expr::Postfix 1.009
+      Imager::ExtUtils 1.004
+      Imager::FORMATS 1.041
       Imager::File::CUR 1.000
-      Imager::File::ICO 0.08
-      Imager::File::SGI 0.05
+      Imager::File::ICO 0.10
+      Imager::File::SGI 0.08
       Imager::Fill 1.013
-      Imager::Filter::DynTest 0.03
-      Imager::Filter::Flines 0.04
-      Imager::Filter::Mandelbrot 0.05
-      Imager::Font 1.039
+      Imager::Filter::DynTest 0.05
+      Imager::Filter::Flines 0.06
+      Imager::Filter::Mandelbrot 0.06
+      Imager::Font 1.040
       Imager::Font::BBox 1.007
       Imager::Font::FreeType2 1.021
       Imager::Font::Image 1.000
-      Imager::Font::Test 1.002
+      Imager::Font::Test 1.003
       Imager::Font::Truetype 1.013
-      Imager::Font::Type1 1.013
+      Imager::Font::Type1 1.014
       Imager::Font::Wrap 1.005
       Imager::Fountain 1.009
-      Imager::IO 1.029
+      Imager::IO 1.041
       Imager::Matrix2d 1.013
-      Imager::Preprocess 1.003
-      Imager::Probe 1.011
+      Imager::Preprocess 1.004
+      Imager::Probe 1.012
       Imager::Regops 1.000
-      Imager::Test 1.007
-      Imager::Test::OverUtf8 1.007
-      Imager::Transform 1.007
-      Imager::TrimColorList 1.000
+      Imager::Test 1.008
+      Imager::Test::OverUtf8 1.008
+      Imager::Transform 1.008
+      Imager::TrimColorList 1.001
     requirements:
       Exporter 5.57
       ExtUtils::MakeMaker 0
       Scalar::Util 1.00
       Test::More 0.99
-      XSLoader 0
-  Imager-File-GIF-1.003
-    pathname: T/TO/TONYC/Imager-File-GIF-1.003.tar.gz
-    provides:
-      Imager::File::GIF 1.003
-    requirements:
-      ExtUtils::MakeMaker 0
-      Imager 0.94
-      XSLoader 0
-  Imager-File-JPEG-1.002
-    pathname: T/TO/TONYC/Imager-File-JPEG-1.002.tar.gz
-    provides:
-      Imager::File::JPEG 1.002
-    requirements:
-      ExtUtils::MakeMaker 0
-      Imager 1.008
-      XSLoader 0
-  Imager-File-PNG-1.002
-    pathname: T/TO/TONYC/Imager-File-PNG-1.002.tar.gz
-    provides:
-      Imager::File::PNG 1.002
-    requirements:
-      ExtUtils::MakeMaker 0
-      Imager 0.90
       XSLoader 0
   Imager-File-WEBP-0.005
     pathname: T/TO/TONYC/Imager-File-WEBP-0.005.tar.gz
@@ -2836,12 +2757,12 @@ DISTRIBUTIONS
       strict 0
       warnings 0
       warnings::register 0
-  Plack-1.0051
-    pathname: M/MI/MIYAGAWA/Plack-1.0051.tar.gz
+  Plack-1.0057
+    pathname: M/MI/MIYAGAWA/Plack-1.0057.tar.gz
     provides:
       HTTP::Message::PSGI undef
       HTTP::Server::PSGI undef
-      Plack 1.0051
+      Plack 1.0057
       Plack::App::CGIBin undef
       Plack::App::Cascade undef
       Plack::App::Directory undef
@@ -2900,9 +2821,9 @@ DISTRIBUTIONS
       Plack::Middleware::XFramework undef
       Plack::Middleware::XSendfile undef
       Plack::Recursive::ForwardRequest undef
-      Plack::Request 1.0051
+      Plack::Request 1.0057
       Plack::Request::Upload undef
-      Plack::Response 1.0051
+      Plack::Response 1.0057
       Plack::Runner undef
       Plack::TempBuffer undef
       Plack::Test undef
@@ -3033,20 +2954,19 @@ DISTRIBUTIONS
     requirements:
       Exporter 5.57
       perl 5.006
-  SQL-Abstract-2.000001
-    pathname: M/MS/MSTROUT/SQL-Abstract-2.000001.tar.gz
+  SQL-Abstract-2.000003
+    pathname: G/GE/GETTY/SQL-Abstract-2.000003.tar.gz
     provides:
       Chunkstrumenter undef
-      DBIx::Class::SQLMaker::Role::SQLA2Passthrough undef
-      SQL::Abstract 2.000001
-      SQL::Abstract::Formatter undef
-      SQL::Abstract::Parts undef
-      SQL::Abstract::Plugin::BangOverrides undef
-      SQL::Abstract::Plugin::ExtraClauses undef
-      SQL::Abstract::Reference undef
-      SQL::Abstract::Role::Plugin undef
-      SQL::Abstract::Test undef
-      SQL::Abstract::Tree undef
+      SQL::Abstract 2.000003
+      SQL::Abstract::Formatter 2.000003
+      SQL::Abstract::Parts 2.000003
+      SQL::Abstract::Plugin::BangOverrides 2.000003
+      SQL::Abstract::Plugin::ExtraClauses 2.000003
+      SQL::Abstract::Reference 2.000003
+      SQL::Abstract::Role::Plugin 2.000003
+      SQL::Abstract::Test 2.000003
+      SQL::Abstract::Tree 2.000003
     requirements:
       Exporter 5.57
       ExtUtils::MakeMaker 0
@@ -3282,12 +3202,12 @@ DISTRIBUTIONS
       strict 0
       version 0.83
       warnings 0
-  Starman-0.4017
-    pathname: M/MI/MIYAGAWA/Starman-0.4017.tar.gz
+  Starman-0.4019
+    pathname: M/MI/MIYAGAWA/Starman-0.4019.tar.gz
     provides:
       HTTP::Server::PSGI::Net::Server::PreFork undef
       Plack::Handler::Starman undef
-      Starman 0.4017
+      Starman 0.4019
       Starman::Server undef
     requirements:
       Data::Dump 0
@@ -3339,10 +3259,10 @@ DISTRIBUTIONS
       perl 5.008001
       strict 0
       warnings 0
-  String-Util-1.35
-    pathname: B/BA/BAKERSCOT/String-Util-1.35.tar.gz
+  String-Util-1.36
+    pathname: B/BA/BAKERSCOT/String-Util-1.36.tar.gz
     provides:
-      String::Util 1.35
+      String::Util 1.36
     requirements:
       ExtUtils::MakeMaker 0
       perl 5.014
@@ -3418,66 +3338,68 @@ DISTRIBUTIONS
       ExtUtils::MakeMaker 0
       perl 5.006
       strict 0
-  Template-Toolkit-3.102
-    pathname: T/TO/TODDR/Template-Toolkit-3.102.tar.gz
+  Template-Toolkit-3.107
+    pathname: A/AT/ATOOMIC/Template-Toolkit-3.107.tar.gz
     provides:
-      Template 3.102
-      Template::App::ttree 2.91
-      Template::Base 3.100
-      Template::Config 3.100
-      Template::Constants 3.100
-      Template::Context 3.100
-      Template::Directive 3.100
-      Template::Document 3.100
-      Template::Exception 3.100
-      Template::Filters 3.100
-      Template::Grammar 3.100
-      Template::Iterator 3.100
-      Template::Monad::Assert 3.100
-      Template::Monad::Scalar 3.100
-      Template::Namespace::Constants 3.100
-      Template::Parser 3.100
-      Template::Perl 3.100
-      Template::Plugin 3.100
-      Template::Plugin::Assert 3.100
-      Template::Plugin::Datafile 3.100
-      Template::Plugin::Date 3.100
-      Template::Plugin::Date::Calc 3.100
-      Template::Plugin::Date::Manip 3.100
-      Template::Plugin::Directory 3.100
-      Template::Plugin::Dumper 3.100
-      Template::Plugin::File 3.100
-      Template::Plugin::Filter 3.100
-      Template::Plugin::Format 3.100
-      Template::Plugin::HTML 3.100
-      Template::Plugin::Image 3.100
-      Template::Plugin::Iterator 3.100
-      Template::Plugin::Math 3.100
-      Template::Plugin::Pod 3.100
-      Template::Plugin::Procedural 3.100
-      Template::Plugin::Scalar 3.100
-      Template::Plugin::String 3.100
-      Template::Plugin::Table 3.100
-      Template::Plugin::URL 3.100
-      Template::Plugin::View 3.100
-      Template::Plugin::Wrap 3.100
-      Template::Plugins 3.100
-      Template::Provider 3.100
-      Template::Service 3.100
-      Template::Stash 3.100
-      Template::Stash::Context 3.100
+      Template 3.107
+      Template::App::ttree 3.107
+      Template::Base 3.107
+      Template::Config 3.107
+      Template::Constants 3.107
+      Template::Context 3.107
+      Template::Directive 3.107
+      Template::Document 3.107
+      Template::Exception 3.107
+      Template::Filters 3.107
+      Template::Grammar 3.107
+      Template::Iterator 3.107
+      Template::Monad::Assert 3.107
+      Template::Monad::Scalar 3.107
+      Template::Namespace::Constants 3.107
+      Template::Parser 3.107
+      Template::Perl 3.107
+      Template::Plugin 3.107
+      Template::Plugin::Assert 3.107
+      Template::Plugin::Datafile 3.107
+      Template::Plugin::Date 3.107
+      Template::Plugin::Date::Calc 3.107
+      Template::Plugin::Date::Manip 3.107
+      Template::Plugin::Directory 3.107
+      Template::Plugin::Dumper 3.107
+      Template::Plugin::File 3.107
+      Template::Plugin::Filter 3.107
+      Template::Plugin::Format 3.107
+      Template::Plugin::HTML 3.107
+      Template::Plugin::Image 3.107
+      Template::Plugin::Iterator 3.107
+      Template::Plugin::List 3.107
+      Template::Plugin::Math 3.107
+      Template::Plugin::Pod 3.107
+      Template::Plugin::Procedural 3.107
+      Template::Plugin::Scalar 3.107
+      Template::Plugin::String 3.107
+      Template::Plugin::Table 3.107
+      Template::Plugin::URL 3.107
+      Template::Plugin::View 3.107
+      Template::Plugin::Wrap 3.107
+      Template::Plugins 3.107
+      Template::Provider 3.107
+      Template::Service 3.107
+      Template::Stash 3.107
+      Template::Stash::Context 3.107
       Template::Stash::XS undef
-      Template::Test 3.100
-      Template::TieString 3.100
-      Template::Toolkit 3.100
-      Template::VMethods 3.100
-      Template::View 3.100
+      Template::Test 3.107
+      Template::TieString 3.107
+      Template::Toolkit 3.107
+      Template::VMethods 3.107
+      Template::View 3.107
     requirements:
       AppConfig 1.56
-      ExtUtils::MakeMaker 0
+      ExtUtils::MakeMaker 6.48
       File::Spec 0.8
       File::Temp 0.12
       Scalar::Util 0
+      perl 5.010
   Test-CPAN-Meta-0.25
     pathname: B/BA/BARBIE/Test-CPAN-Meta-0.25.tar.gz
     provides:
@@ -3794,66 +3716,66 @@ DISTRIBUTIONS
       ExtUtils::MakeMaker 6.58
       ExtUtils::ParseXS 3.16
       perl 5.008005
-  URI-5.34
-    pathname: O/OA/OALDERS/URI-5.34.tar.gz
+  URI-5.40
+    pathname: O/OA/OALDERS/URI-5.40.tar.gz
     provides:
-      URI 5.34
-      URI::Escape 5.34
-      URI::Heuristic 5.34
-      URI::IRI 5.34
-      URI::QueryParam 5.34
-      URI::Split 5.34
-      URI::URL 5.34
-      URI::WithBase 5.34
-      URI::data 5.34
-      URI::file 5.34
-      URI::file::Base 5.34
-      URI::file::FAT 5.34
-      URI::file::Mac 5.34
-      URI::file::OS2 5.34
-      URI::file::QNX 5.34
-      URI::file::Unix 5.34
-      URI::file::Win32 5.34
-      URI::ftp 5.34
-      URI::ftpes 5.34
-      URI::ftps 5.34
-      URI::geo 5.34
-      URI::gopher 5.34
-      URI::http 5.34
-      URI::https 5.34
-      URI::icap 5.34
-      URI::icaps 5.34
-      URI::irc 5.34
-      URI::ircs 5.34
-      URI::ldap 5.34
-      URI::ldapi 5.34
-      URI::ldaps 5.34
-      URI::mailto 5.34
-      URI::mms 5.34
-      URI::news 5.34
-      URI::nntp 5.34
-      URI::nntps 5.34
-      URI::otpauth 5.34
-      URI::pop 5.34
-      URI::rlogin 5.34
-      URI::rsync 5.34
-      URI::rtsp 5.34
-      URI::rtspu 5.34
-      URI::scp 5.34
-      URI::sftp 5.34
-      URI::sip 5.34
-      URI::sips 5.34
-      URI::smb 5.34
-      URI::smtp 5.34
-      URI::snews 5.34
-      URI::ssh 5.34
-      URI::telnet 5.34
-      URI::tn3270 5.34
-      URI::urn 5.34
-      URI::urn::isbn 5.34
-      URI::urn::oid 5.34
-      URI::ws 5.34
-      URI::wss 5.34
+      URI 5.40
+      URI::Escape 5.40
+      URI::Heuristic 5.40
+      URI::IRI 5.40
+      URI::QueryParam 5.40
+      URI::Split 5.40
+      URI::URL 5.40
+      URI::WithBase 5.40
+      URI::data 5.40
+      URI::file 5.40
+      URI::file::Base 5.40
+      URI::file::FAT 5.40
+      URI::file::Mac 5.40
+      URI::file::OS2 5.40
+      URI::file::QNX 5.40
+      URI::file::Unix 5.40
+      URI::file::Win32 5.40
+      URI::ftp 5.40
+      URI::ftpes 5.40
+      URI::ftps 5.40
+      URI::geo 5.40
+      URI::gopher 5.40
+      URI::http 5.40
+      URI::https 5.40
+      URI::icap 5.40
+      URI::icaps 5.40
+      URI::irc 5.40
+      URI::ircs 5.40
+      URI::ldap 5.40
+      URI::ldapi 5.40
+      URI::ldaps 5.40
+      URI::mailto 5.40
+      URI::mms 5.40
+      URI::news 5.40
+      URI::nntp 5.40
+      URI::nntps 5.40
+      URI::otpauth 5.40
+      URI::pop 5.40
+      URI::rlogin 5.40
+      URI::rsync 5.40
+      URI::rtsp 5.40
+      URI::rtspu 5.40
+      URI::scp 5.40
+      URI::sftp 5.40
+      URI::sip 5.40
+      URI::sips 5.40
+      URI::smb 5.40
+      URI::smtp 5.40
+      URI::snews 5.40
+      URI::ssh 5.40
+      URI::telnet 5.40
+      URI::tn3270 5.40
+      URI::urn 5.40
+      URI::urn::isbn 5.40
+      URI::urn::oid 5.40
+      URI::ws 5.40
+      URI::wss 5.40
     requirements:
       Carp 0
       Cwd 0
@@ -3865,6 +3787,7 @@ DISTRIBUTIONS
       MIME::Base64 2
       Net::Domain 0
       Scalar::Util 0
+      Unicode::Normalize 0
       constant 0
       integer 0
       overload 0
@@ -4040,32 +3963,75 @@ DISTRIBUTIONS
       XSLoader 0
       lib 0
       perl 5.008001
-  libwww-perl-6.81
-    pathname: O/OA/OALDERS/libwww-perl-6.81.tar.gz
+  libnet-3.17
+    pathname: S/SH/SHAY/libnet-3.17.tar.gz
     provides:
-      LWP 6.81
-      LWP::Authen::Basic 6.81
-      LWP::Authen::Digest 6.81
-      LWP::Authen::Ntlm 6.81
-      LWP::ConnCache 6.81
-      LWP::Debug 6.81
-      LWP::Debug::TraceHTTP 6.81
-      LWP::DebugFile 6.81
-      LWP::MemberMixin 6.81
-      LWP::Protocol 6.81
-      LWP::Protocol::cpan 6.81
-      LWP::Protocol::data 6.81
-      LWP::Protocol::file 6.81
-      LWP::Protocol::ftp 6.81
-      LWP::Protocol::gopher 6.81
-      LWP::Protocol::http 6.81
-      LWP::Protocol::loopback 6.81
-      LWP::Protocol::mailto 6.81
-      LWP::Protocol::nntp 6.81
-      LWP::Protocol::nogo 6.81
-      LWP::RobotUA 6.81
-      LWP::Simple 6.81
-      LWP::UserAgent 6.81
+      Net undef
+      Net::Cmd 3.17
+      Net::Config 3.17
+      Net::Domain 3.17
+      Net::FTP 3.17
+      Net::FTP::A 3.17
+      Net::FTP::E 3.17
+      Net::FTP::I 3.17
+      Net::FTP::L 3.17
+      Net::FTP::dataconn 3.17
+      Net::NNTP 3.17
+      Net::NNTP::_SSL 3.17
+      Net::Netrc 3.17
+      Net::POP3 3.17
+      Net::POP3::_SSL 3.17
+      Net::SMTP 3.17
+      Net::SMTP::_SSL 3.17
+      Net::Time 3.17
+    requirements:
+      Carp 0
+      Errno 0
+      Exporter 0
+      ExtUtils::MakeMaker 6.64
+      Fcntl 0
+      File::Basename 0
+      FileHandle 0
+      Getopt::Std 0
+      IO::File 0
+      IO::Select 0
+      IO::Socket 1.05
+      POSIX 0
+      Socket 2.016
+      Symbol 0
+      Time::Local 0
+      constant 0
+      perl 5.008001
+      strict 0
+      utf8 0
+      vars 0
+      warnings 0
+  libwww-perl-6.83
+    pathname: O/OA/OALDERS/libwww-perl-6.83.tar.gz
+    provides:
+      LWP 6.83
+      LWP::Authen::Basic 6.83
+      LWP::Authen::Digest 6.83
+      LWP::Authen::Ntlm 6.83
+      LWP::ConnCache 6.83
+      LWP::Debug 6.83
+      LWP::Debug::TraceHTTP 6.83
+      LWP::DebugFile 6.83
+      LWP::MemberMixin 6.83
+      LWP::Protocol 6.83
+      LWP::Protocol::cpan 6.83
+      LWP::Protocol::data 6.83
+      LWP::Protocol::file 6.83
+      LWP::Protocol::ftp 6.83
+      LWP::Protocol::gopher 6.83
+      LWP::Protocol::http 6.83
+      LWP::Protocol::loopback 6.83
+      LWP::Protocol::mailto 6.83
+      LWP::Protocol::nntp 6.83
+      LWP::Protocol::nogo 6.83
+      LWP::RobotUA 6.83
+      LWP::Simple 6.83
+      LWP::UserAgent 6.83
     requirements:
       Digest::MD5 0
       Encode 2.12
@@ -4138,6 +4104,20 @@ DISTRIBUTIONS
       ExtUtils::MakeMaker 0
       Package::Stash 0.23
       perl 5.008001
+  podlators-v6.1.1
+    pathname: R/RR/RRA/podlators-v6.1.1.tar.gz
+    provides:
+      Pod undef
+      Pod::Man v6.1.1
+      Pod::ParseLink v6.1.1
+      Pod::Text v6.1.1
+      Pod::Text::Color v6.1.1
+      Pod::Text::Overstrike v6.1.1
+      Pod::Text::Termcap v6.1.1
+    requirements:
+      ExtUtils::MakeMaker 0
+      Pod::Simple 3.26
+      perl 5.012
   strictures-2.000006
     pathname: H/HA/HAARG/strictures-2.000006.tar.gz
     provides:

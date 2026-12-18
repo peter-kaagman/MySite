@@ -44,3 +44,6 @@ db_old/
 Artikelen/
 tools/
 Bronnen/
+
+# CI fixtures are mounted only during isolated regression tests
+ci/container-baseline/
