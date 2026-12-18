@@ -240,3 +240,52 @@ file-serving implementation, dependency snapshot, or the advisory scope
 changes. Verify the final release and workload configuration before applying
 this decision in production. Follow upstream removal/fixes; do not enable
 the deprecated middleware or suppress its scanner findings automatically.
+
+## Perl 5.44 experiment — optional HTTP XS accelerators (2026-12-18)
+
+**Decision:** remove `HTTP::XSCookies` and `HTTP::XSHeaders` from the
+proposed production dependency manifests, including the optional
+`accelerate` feature. Retain the tested Perl 5.44.0 candidate for further
+assessment. The live Hive deployment and release tags are unchanged.
+
+This is a dependency and maintenance decision, not a finding that either
+module is inherently insecure or universally unnecessary.
+
+### Evidence
+
+| Experiment | Observation |
+|---|---|
+| [Original locked upgrade](https://github.com/peter-kaagman/MySite/actions/runs/50255827662) | The Perl 5.40 reference built; the Perl 5.44 candidate failed while building HTTP::XSCookies 0.000021 and HTTP::XSHeaders 0.400005. |
+| [Expanded build diagnostics](https://github.com/peter-kaagman/MySite/actions/runs/50258361170) | Both locked releases forced C89; Perl 5.44 headers use newer C syntax. |
+| [Perl 5.44 without either accelerator](https://github.com/peter-kaagman/MySite/actions/runs/50259424936) | Both modules confirmed absent; all 122 regression assertions passed. The harmless regex example returned the expected results on 5.44.0. |
+| [Updated XSHeaders experiment](https://github.com/peter-kaagman/MySite/actions/runs/50266121230) | HTTP::XSHeaders 1.000100 added as the sole snapshot entry; no other lock entries changed. All 122 normal and 122 instrumented regression assertions passed. Positive control recorded real XS calls. In the instrumented fixture server no module loads, startup calls or request-phase calls were recorded. |
+
+The updated [XSHeaders release metadata](https://metacpan.org/release/XSAWYERX/HTTP-XSHeaders-1.000100/source/META.json)
+identifies version 1.000100 as stable; its
+[Makefile.PL](https://metacpan.org/release/XSAWYERX/HTTP-XSHeaders-1.000100/source/Makefile.PL)
+uses C99. Changelog/POD version text differs from the published package
+version. [HTTP-XSCookies 0.000021](https://metacpan.org/dist/HTTP-XSCookies)
+was published in March 2018.
+
+### Candidate provenance and limits
+
+Use the `after/` manifests from artifact `mysite-perl-no-http-xs` in
+run 50259424936 (artifact ID 17210551023), not the XSHeaders experiment's
+manifests. Tested file digests:
+
+| File | SHA-256 |
+|---|---|
+| cpanfile | `dcd9d4133dd4f7879bf08afb5259cb3e4c573b9643aaab0805f3576fe943c760` |
+| cpanfile.snapshot | `f2a5e287814634feafac4ee626f317ca6039636ca36db3c40906f4e6dae70194` |
+
+The call probe observed representative server requests, not every possible
+application path. Its separate positive control demonstrates that known XS
+calls can be detected; zero observed calls is not a proof of universal
+non-use. No performance benchmark was performed. The successful no-XS
+candidate supplies independent functional evidence for removal, including
+the tested session and authentication paths.
+
+Re-run regression, inventory and security assessments on the consolidated
+release candidate before publishing, and revisit accelerators only if a
+measured application requirement justifies them. Earlier runtime advisory
+assessments on Perl 5.40.5 must be revalidated for the final candidate.
