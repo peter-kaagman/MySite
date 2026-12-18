@@ -289,3 +289,54 @@ Re-run regression, inventory and security assessments on the consolidated
 release candidate before publishing, and revisit accelerators only if a
 measured application requirement justifies them. Earlier runtime advisory
 assessments on Perl 5.40.5 must be revalidated for the final candidate.
+
+## Perl 5.40 vs 5.44 security comparison (2026-12-18)
+
+[Comparison run 50268107889](https://github.com/peter-kaagman/MySite/actions/runs/50268107889)
+passed both complete 122-assertion regression suites. Both images used the
+same tested no-HTTP-XS manifests (digests above), identical final Debian
+base digest and application sources; the upstream Perl builder/runtime
+bases differed. Builds are newly created, so transitive OS package changes
+remain possible even with the pinned base. No registry image was published.
+
+Evidence artifact: `mysite-perl-runtime-security`, ID 17214181915.
+Trivy 0.69.3, database updated 2026-12-18 07:06:25 UTC; CPAN::Audit
+20261212.001, CPANSA::DB 20261214.001.
+
+| Metric | Perl 5.40.5 | Perl 5.44.0 |
+|---|---:|---:|
+| Image bytes | 143738972 | 144095612 |
+| Debian packages | 102 | 102 |
+| Trivy findings | 257 | 257 |
+| Unique vulnerability IDs | 132 | 132 |
+| Critical / high | 0 / 58 | 0 / 58 |
+| Medium / low / unknown | 89 / 94 / 16 | 89 / 94 / 16 |
+| CPAN snapshot advisories | 31 | 31 |
+| Installed local Perl tree advisories | 30 | 30 |
+| Installed interpreter library tree advisories | 11 | 11 |
+| Exact interpreter version advisories | 2 | 1 |
+
+No Trivy package/ID pairs were added or removed. The CPAN audit scopes
+overlap and must not be added together. Counts are scanner evidence,
+not a workload exploitability determination.
+
+Targeted queries from effective module versions:
+
+| Component | 5.40.5 version | 5.44.0 version | Advisories reference / candidate |
+|---|---|---|---:|
+| CPAN::Meta::YAML | 0.018 | 0.020 | 1 / 1 |
+| File::Temp | 0.2311 | 0.2312 | 1 / 1 |
+| Storable | 3.32_01 | 3.41 | 0 / 0 |
+| Net::FTP | 3.15 | 3.15 | 1 / 1 |
+| Pod::Text | 5.01_02 | v6.0.2 | 1 / 1 |
+| Date::Parse / Time::Zone | see targeted inventory | see targeted inventory | 0 / 0 |
+
+The exact interpreter query no longer reports CVE-2026-19487 on 5.44.0;
+the harmless correctness test in run 50259424936 also demonstrated
+correct results on the new interpreter. CVE-2026-15534 remains reported.
+Storable's targeted query did not report the previously reviewed advisory
+on either version, despite the old scanner evidence; reconcile source
+and version-range information before marking that item resolved.
+Other core advisory applicability and earlier runtime assessments must
+still be evaluated for the final candidate. No performance benchmark
+was conducted in this comparison.
