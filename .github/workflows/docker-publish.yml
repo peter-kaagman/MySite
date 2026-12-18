@@ -4,6 +4,17 @@ on:
   push:
     tags:
       - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Existing Git version tag (vX.Y.Z), not a branch'
+        required: true
+        type: string
+
+# Serialize publishing attempts from this workflow for the same version.
+concurrency:
+  group: mysite-publish-${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
   build-and-push:
@@ -15,9 +26,37 @@ jobs:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - name: Validate release version
+        id: extract_version
+        env:
+          REQUESTED_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "Run the manual publish workflow from main." >&2
+            exit 1
+          fi
+          if [[ ! "$REQUESTED_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Expected a version tag in the form vX.Y.Z." >&2
+            exit 1
+          fi
+          printf 'VERSION=%s\n' "$REQUESTED_VERSION" >> "$GITHUB_OUTPUT"
 
+      - name: Checkout the existing release tag
+        uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ steps.extract_version.outputs.VERSION }}
+          persist-credentials: false
+
+      - name: Record checked-out release commit
+        run: |
+          set -euo pipefail
+          commit="$(git rev-parse HEAD)"
+          echo "Building release commit $commit"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            expected="$(git rev-parse "${GITHUB_SHA}^{commit}")"
+            test "$commit" = "$expected"
+          fi
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -29,10 +68,21 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-
-      - name: Extract version from tag
-        id: extract_version
-        run: echo "VERSION=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
+      - name: Refuse to overwrite an existing image version
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/mysite:${{ steps.extract_version.outputs.VERSION }}
+        run: |
+          set -euo pipefail
+          if output="$(docker buildx imagetools inspect "$IMAGE" 2>&1)"; then
+            echo "Image version already exists: $IMAGE" >&2
+            exit 1
+          fi
+          # Only proceed on a recognizable missing-manifest response.
+          if ! grep -Fq "$IMAGE: not found" <<< "$output" && ! grep -Eiq 'manifest unknown|no such manifest' <<< "$output"; then
+            printf 'Could not verify image absence: %s\n' "$output" >&2
+            exit 1
+          fi
+          echo "Image version is not present: $IMAGE"
 
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
