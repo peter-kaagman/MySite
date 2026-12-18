@@ -1,0 +1,177 @@
+name: MySite Perl 5.44 HTTP XSHeaders usage experiment
+on:
+  push:
+    branches:
+      - feature/container-refactoring
+    paths:
+      - '.github/workflows/perl-xsheaders-usage.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve green Perl 5.44 manifests and pinned bases
+        uses: actions/download-artifact@v4
+        with:
+          name: mysite-perl-no-http-xs
+          run-id: 50259424936
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/green
+      - name: Prepare isolated contexts
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/"{candidate,resolve} evidence/xsheaders/{before,after}
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/candidate"
+          cp "$RUNNER_TEMP/green/after/"cpanfile{,.snapshot} evidence/xsheaders/before/
+          cp evidence/xsheaders/before/cpanfile* "$RUNNER_TEMP/resolve/"
+          printf '\n# Test-only exact pin for the optional accelerator.\nrequires "HTTP::XSHeaders" => "== 1.001000";\n' >> "$RUNNER_TEMP/resolve/cpanfile"
+          cp "$RUNNER_TEMP/resolve/cpanfile" evidence/xsheaders/after/
+          cp "$RUNNER_TEMP/green/candidate-bases.txt" evidence/xsheaders/base-digests.txt
+          mapfile -t bases < evidence/xsheaders/base-digests.txt
+          test "${#bases[@]}" -eq 3
+          for image in "${bases[@]}"; do
+            [[ "$image" == *@sha256:* ]]
+            docker pull --platform linux/amd64 "$image"
+          done
+          sed -e "s|^FROM perl:5.40 AS builder$|FROM ${bases[0]} AS builder|" \
+              -e "s|^FROM perl:5.40-slim AS perl-runtime$|FROM ${bases[1]} AS perl-runtime|" \
+              -e "s|^FROM debian:trixie-slim$|FROM ${bases[2]}|" \
+              Dockerfile_MySite_clean > "$RUNNER_TEMP/clean.Dockerfile"
+          sed '/^COPY cpanfile cpanfile.snapshot /,$d' "$RUNNER_TEMP/clean.Dockerfile" > "$RUNNER_TEMP/resolve.Dockerfile"
+          printf '%s\n' 'COPY cpanfile cpanfile.snapshot ./' 'RUN carton install' >> "$RUNNER_TEMP/resolve.Dockerfile"
+      - name: Resolve only the updated XS accelerator
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 --progress plain -f "$RUNNER_TEMP/resolve.Dockerfile" -t mysite-experiment:xs-resolver "$RUNNER_TEMP/resolve"
+          container="$(docker create mysite-experiment:xs-resolver)"
+          trap 'docker rm "$container" >/dev/null' EXIT
+          docker cp "$container:/app/cpanfile.snapshot" evidence/xsheaders/after/cpanfile.snapshot
+          python - <<'PY' | tee evidence/xsheaders/distribution-diff.txt
+          import pathlib, re
+          root = pathlib.Path("evidence/xsheaders")
+          def distributions(variant):
+              text = (root / variant / "cpanfile.snapshot").read_text()
+              return set(re.findall(r"(?m)^  (\S[^\n]*)$", text))
+          before, after = distributions("before"), distributions("after")
+          print("Removed:", sorted(before - after))
+          print("Added:", sorted(after - before))
+          assert not before - after, "Unexpected removed/changed distribution"
+          assert after - before == {"HTTP-XSHeaders-1.001000"}, "Unexpected added/changed distribution"
+          PY
+          diff -u evidence/xsheaders/{before,after}/cpanfile.snapshot > evidence/xsheaders/snapshot.diff || test "$?" -eq 1
+          cp evidence/xsheaders/after/cpanfile* "$RUNNER_TEMP/candidate/"
+      - name: Build locked production-style candidate
+        run: docker build --platform linux/amd64 --progress plain -f "$RUNNER_TEMP/clean.Dockerfile" -t mysite-experiment:xsheaders "$RUNNER_TEMP/candidate"
+      - name: Verify installed versions
+        run: |
+          set -euo pipefail
+          docker run --rm --network none --entrypoint perl mysite-experiment:xsheaders -MModule::Metadata -e '
+            die "Unexpected Perl $^V" unless $^V eq v5.44.0;
+            my $m = Module::Metadata->new_from_module("HTTP::XSHeaders") or die "Headers absent";
+            die "Unexpected version" unless $m->version == 1.001000;
+            die "Cookies accelerator present" if Module::Metadata->new_from_module("HTTP::XSCookies");
+            print "$^V HTTP::XSHeaders ", $m->version, " ", $m->filename, "\n";
+          ' | tee evidence/xsheaders/installed.txt
+      - name: Run normal regression tests without instrumentation
+        run: MYSITE_FUNCTIONAL_TESTS=1 bash ci/container-baseline/baseline.sh mysite-experiment:xsheaders evidence/xsheaders/regression
+      - name: Prepare test-only debugger and request marker
+        run: |
+          set -euo pipefail
+          mkdir -p ci/container-baseline/Devel
+          cat > ci/container-baseline/Devel/MySiteXSProbe.pm <<'PERL'
+          package Devel::MySiteXSProbe;
+          use B ();
+          sub import {}
+          package DB;
+          our %reported;
+          sub DB {}
+          sub sub {
+              my $target = $DB::sub;
+              if (!$reported{$$} && $INC{'HTTP/XSHeaders.pm'} && defined $HTTP::XSHeaders::VERSION) {
+                  $reported{$$} = 1;
+                  print STDERR "XS_LOADED pid=$$ version=$HTTP::XSHeaders::VERSION\n";
+              }
+              if (ref($target) || $target =~ /^HTTP::(?:XSHeaders|Headers)(?:::|$)/) {
+                  no strict 'refs';
+                  my $cv = ref($target) ? $target : \&{$target};
+                  my $b = B::svref_2object($cv);
+                  if ($b->isa('B::CV') && $b->XSUB) {
+                      my $gv = $b->GV;
+                      if ($gv->isa('B::GV')) {
+                          my $name = $gv->STASH->NAME . '::' . $gv->NAME;
+                          if ($name =~ /^HTTP::XSHeaders::/ && $name !~ /::(?:bootstrap|DESTROY)$/) {
+                              my $phase = -e '/tmp/mysite-xs-request-phase' ? 'requests' : 'startup';
+                              print STDERR "XS_CALL pid=$$ phase=$phase name=$name\n";
+                          }
+                      }
+                  }
+              }
+              goto &$target;
+          }
+          1;
+          PERL
+          # Marker is written only once the fixture server is ready; client-side
+          # Perl processes still run normally and are not instrumented.
+          python - <<'PY'
+          from pathlib import Path
+          p = Path("ci/container-baseline/baseline.sh")
+          text = p.read_text()
+          anchor = '\nstatus=0\n'
+          assert text.count(anchor) == 1
+          p.write_text(text.replace(anchor, '\ndocker exec "$app" touch /tmp/mysite-xs-request-phase\nstatus=0\n'))
+          PY
+          mkdir -p "$RUNNER_TEMP/probe"
+          cat > "$RUNNER_TEMP/probe/Dockerfile" <<'DOCKER'
+          FROM mysite-experiment:xsheaders
+          CMD ["perl", "-I/ci", "-d:MySiteXSProbe", "/app/local/bin/plackup", "-s", "Starman", "-p", "5000", "-E", "production", "bin/app.psgi"]
+          DOCKER
+          docker build -t mysite-experiment:xsheaders-probe "$RUNNER_TEMP/probe"
+      - name: Positive control with known XS header calls
+        run: |
+          set -euo pipefail
+          docker run --rm --network none -v "$PWD/ci/container-baseline:/ci:ro" --entrypoint perl mysite-experiment:xsheaders-probe \
+            -I/ci -d:MySiteXSProbe -MHTTP::XSHeaders -MHTTP::Headers -e '
+              my $h = HTTP::Headers->new("X-Probe" => "value");
+              die "Incorrect header" unless $h->header("X-Probe") eq "value";
+            ' 2>&1 | tee evidence/xsheaders/positive-control.log
+          grep -E '^XS_CALL .*name=HTTP::XSHeaders::' evidence/xsheaders/positive-control.log
+      - name: Observe natural XS loading and calls during regression requests
+        run: MYSITE_FUNCTIONAL_TESTS=1 bash ci/container-baseline/baseline.sh mysite-experiment:xsheaders-probe evidence/xsheaders/instrumented
+      - name: Summarize actual server-side calls
+        if: always()
+        run: |
+          set -euo pipefail
+          python - <<'PY' | tee evidence/xsheaders/usage-summary.txt
+          from pathlib import Path
+          from collections import Counter
+          import re
+          log = Path("evidence/xsheaders/instrumented/app.log")
+          if not log.exists():
+              print("No instrumented server evidence; usage unknown.")
+              raise SystemExit(1)
+          text = log.read_text()
+          loaded = set(re.findall(r"XS_LOADED pid=(\d+) version=([^\s]+)", text))
+          calls = Counter(re.findall(r"XS_CALL pid=\d+ phase=(\w+) name=([^\s]+)", text))
+          print("Observed module loads:", sorted(loaded))
+          print("Startup calls:", sum(v for (phase, _), v in calls.items() if phase == "startup"))
+          print("Request phase calls:", sum(v for (phase, _), v in calls.items() if phase == "requests"))
+          for (phase, name), count in sorted(calls.items()):
+              print(f"{phase:10} {name:45} {count}")
+          print("Scope: fixture server only; observed calls, not exhaustive coverage or a performance benchmark.")
+          PY
+          cat evidence/xsheaders/usage-summary.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysite-xsheaders-usage
+          path: evidence/xsheaders/
+          if-no-files-found: warn
+          retention-days: 30
