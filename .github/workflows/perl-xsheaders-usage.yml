@@ -31,7 +31,7 @@ jobs:
           git archive HEAD | tar -x -C "$RUNNER_TEMP/candidate"
           cp "$RUNNER_TEMP/green/after/"cpanfile{,.snapshot} evidence/xsheaders/before/
           cp evidence/xsheaders/before/cpanfile* "$RUNNER_TEMP/resolve/"
-          printf '\n# Test-only exact pin for the optional accelerator.\nrequires "HTTP::XSHeaders" => "== 1.001000";\n' >> "$RUNNER_TEMP/resolve/cpanfile"
+          printf '\n# Test-only exact pin for the optional accelerator.\nrequires "HTTP::XSHeaders" => "== 1.000100";\n' >> "$RUNNER_TEMP/resolve/cpanfile"
           cp "$RUNNER_TEMP/resolve/cpanfile" evidence/xsheaders/after/
           cp "$RUNNER_TEMP/green/candidate-bases.txt" evidence/xsheaders/base-digests.txt
           mapfile -t bases < evidence/xsheaders/base-digests.txt
@@ -63,7 +63,7 @@ jobs:
           print("Removed:", sorted(before - after))
           print("Added:", sorted(after - before))
           assert not before - after, "Unexpected removed/changed distribution"
-          assert after - before == {"HTTP-XSHeaders-1.001000"}, "Unexpected added/changed distribution"
+          assert after - before == {"HTTP-XSHeaders-1.000100"}, "Unexpected added/changed distribution"
           PY
           diff -u evidence/xsheaders/{before,after}/cpanfile.snapshot > evidence/xsheaders/snapshot.diff || test "$?" -eq 1
           cp evidence/xsheaders/after/cpanfile* "$RUNNER_TEMP/candidate/"
@@ -75,7 +75,7 @@ jobs:
           docker run --rm --network none --entrypoint perl mysite-experiment:xsheaders -MModule::Metadata -e '
             die "Unexpected Perl $^V" unless $^V eq v5.44.0;
             my $m = Module::Metadata->new_from_module("HTTP::XSHeaders") or die "Headers absent";
-            die "Unexpected version" unless $m->version == 1.001000;
+            die "Unexpected version" unless $m->version == 1.000100;
             die "Cookies accelerator present" if Module::Metadata->new_from_module("HTTP::XSCookies");
             print "$^V HTTP::XSHeaders ", $m->version, " ", $m->filename, "\n";
           ' | tee evidence/xsheaders/installed.txt
