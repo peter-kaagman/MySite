@@ -644,3 +644,58 @@ No production publication, deployment, merge or change to Hive was
 performed. Review the final diff, residual risk and pending added OS
 findings before release approval; verify the deployed configuration
 after an explicitly approved rollout.
+
+
+## TIFF backend removal — final validation 2026-12-18
+
+The consolidated build had introduced 15 package/ID pairs through
+libtiff6 and its libjbig0 dependency. The runtime library inventory
+showed that Imager::File::TIFF linked to these libraries. The application
+upload configuration permits JPEG, PNG, GIF and WebP, not TIFF.
+The image reader also auto-detects file formats; a filename/MIME
+allowlist alone does not establish that an installed TIFF decoder is
+unreachable.
+
+The Dockerfile now sets `IM_ENABLE=FT2,GIF,JPEG,PNG` for the
+locked Carton installation, preserving the separate WebP distribution
+and FT2 support, and no longer explicitly installs libtiff6.
+See [Imager 1.041 installation documentation](https://metacpan.org/release/TONYC/Imager-1.041/view/lib/Imager/Install.pod)
+and the [tagged Makefile.PL](https://github.com/tonycoz/imager/blob/v1.041/Makefile.PL).
+No Perl dependency manifest or application source was changed.
+
+[Validation run 50291735173](https://github.com/peter-kaagman/MySite/actions/runs/50291735173),
+commit `f4af6a02159d9f01ae096874513a82e01f211ce5`, passed.
+Evidence artifact: `mysite-container-validation`, ID 17224963232.
+Build-time checks executed as the non-root runtime user verified
+in-memory encode/decode of JPEG, PNG, GIF and WebP, absence of the
+Imager TIFF module and encoder, and no installed libtiff6, libjbig0
+or libtiff-tools package. All regression and runtime inspection
+steps passed again. These tests are representative, not exhaustive
+image-decoder or hostile-input testing.
+
+Same immutable production reference, Trivy database update timestamp
+2026-12-18 07:06:25 UTC:
+
+| Metric | Production | Previous candidate | TIFF-free candidate |
+|---|---:|---:|---:|
+| Image bytes | 146641069 | 144542336 | 143970717 |
+| Debian packages | 128 | 102 | 98 |
+| Findings | 2340 | 257 | 242 |
+| Unique vulnerability IDs | 2085 | 132 | 117 |
+| Critical | 2 | 0 | 0 |
+| High | 307 | 58 | 57 |
+| Medium | 1504 | 89 | 87 |
+| Low | 503 | 94 | 82 |
+| Unknown | 24 | 16 | 16 |
+
+Removed package/ID pairs relative to production: 2098; added: 0.
+The 15 previously introduced findings are eliminated by removing the
+components, not by suppressing advisories or asserting an upstream
+fix. The prior pending added-OS-findings review is therefore closed
+for this candidate. CPAN snapshot/local/interpreter audit totals
+remain 24/24/8 (overlapping scopes). Prior scoped decisions and the
+remaining Perl advisory, residual OS findings, and live-workload
+verification limitations still apply.
+
+No registry publication, merge, or Hive deployment was performed.
+The final diff and remaining risks are subject to release review.
