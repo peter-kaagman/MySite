@@ -31,6 +31,9 @@ has histograms => (
                 10, 20, 50, 100, 200, 500, 1000, 2000,
             ],
 
+            mysite_healthcheck_duration_ms => [
+                0.1, 0.5, 1, 2, 5, 10, 50, 100, 500
+            ],
             mysite_metrics_scrape_duration_ms => [
                 5, 10, 20, 50, 100, 200, 500
             ],
@@ -69,6 +72,10 @@ sub event {
     elsif ($domain eq 'template') {
         $self->_handle_template_event(%event);
     } 
+    elsif ($domain eq 'health') {
+        $self->_record_duration('mysite_healthcheck_duration_ms', $event{duration_ms})
+            if ($event{action} // '') eq 'request';
+    }
     elsif ($domain eq 'metrics') {
         $self->_handle_metrics_event(%event);
     }
@@ -86,6 +93,7 @@ my %event_total = (
     mysite_db_query_duration_ms => 'mysite_db_queries_total',
     mysite_markdown_render_duration_ms => 'mysite_markdown_render_total',
     mysite_template_render_duration_ms => 'mysite_template_render_total',
+    mysite_healthcheck_duration_ms => 'mysite_healthchecks_total',
     mysite_metrics_scrape_duration_ms => 'mysite_metrics_scrapes_total',
 );
 

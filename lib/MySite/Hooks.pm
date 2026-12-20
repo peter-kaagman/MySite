@@ -112,10 +112,13 @@ hook after => sub {
   my $summary = $timing->finish or return;
   var timing => undef;
 
-  my $scrape = request->path =~ m{^/metrics(?:/|$)};
+  my $path = request->path;
+  my $domain = $path =~ m{^/metrics(?:/|$)} ? 'metrics'
+             : $path =~ m{^/health/?$}      ? 'health'
+             : 'http';
   $MySite::obs->event(
-    domain => $scrape ? 'metrics' : 'http',
-    action => $scrape ? 'scrape' : 'request',
+    domain => $domain,
+    action => $domain eq 'metrics' ? 'scrape' : 'request',
     request_id => $timing->request_id,
     %$summary,
   );
@@ -124,7 +127,7 @@ hook after => sub {
     duration_ms => $summary->{duration_ms},
     timing_valid => $summary->{timing_valid},
   );
-  if (!$scrape && $summary->{timing_valid}) {
+  if ($domain eq 'http' && $summary->{timing_valid}) {
     for my $name (qw(database template markdown other)) {
       my $key = $name eq 'database' ? 'db' : $name;
       $fields{"${key}_ms"} = $summary->{component_us}{$name} / 1000;
@@ -138,7 +141,7 @@ hook after => sub {
     domain      => 'http_request',
     action      => 'request',
     request_id  => var('request_id'),
-    path        => request->path,
+    path        => $path,
     method      => request->method,
     status      => $response->status,
     user_agent  => request->user_agent,
