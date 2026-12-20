@@ -17,9 +17,24 @@ our @EXPORT_OK = qw(render_markdown user_can_edit slugify unique_slug  datetime_
 # Use a Markdown rendering library to convert Markdown to HTML
 sub render_markdown {
   my ($markdown) = @_;
-  my $render_start_time = [ gettimeofday ];
   return '' unless defined $markdown && length $markdown;
+  my $timing = var('timing');
+  my $start = [gettimeofday];
+  $timing->start('markdown') if $timing;
+  my $html = eval { _run_pandoc($markdown) };
+  my $error = $@;
+  my $sample = $timing && $timing->stop('markdown');
+  die $error if length $error;
 
+  $MySite::obs->event(
+    domain => 'markdown', action => 'render', request_id => var('request_id'),
+    duration_ms => $sample ? $sample->{duration_ms} : tv_interval($start) * 1000,
+  );
+  return $html;
+}
+
+sub _run_pandoc {
+  my ($markdown) = @_;
   # Gebruik Pandoc via een systemcall voor conversie (GFM+link_attributes -> HTML)
   # Hiermee werken attributen als {:target="_blank"} in Markdown-links
   require IPC::Open2;
@@ -49,16 +64,6 @@ sub render_markdown {
       qq{<pre class="mermaid">$code</pre>};
     }gsie;
   }
-  my $duration_ms = tv_interval($render_start_time) * 1000;
-  my $total = (var('markdown_render_total') // 0) + $duration_ms;
-  var('markdown_render_total' => $total);
-
-  $MySite::obs->event(
-    domain => "markdown",
-    request_id  => var('request_id'),
-    action => "render",
-    duration_ms => $duration_ms,
-  );
   return $html // '';
 }
 

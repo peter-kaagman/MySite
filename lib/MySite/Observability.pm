@@ -89,6 +89,8 @@ my %event_total = (
     mysite_metrics_scrape_duration_ms => 'mysite_metrics_scrapes_total',
 );
 
+my @components = qw(database template markdown other);
+
 sub prometheus_export {
     my ($self) = @_;
     my @out = (
@@ -96,6 +98,18 @@ sub prometheus_export {
         'mysite_crawler_requests_total '
             . ($self->store->get('mysite_crawler_requests_total') // 0),
     );
+
+    push @out, '# TYPE mysite_request_component_seconds_total counter';
+    for my $name (@components) {
+        my $us = $self->store->get("breakdown:${name}:us") // 0;
+        push @out, qq{mysite_request_component_seconds_total{component="$name"} }
+            . ($us / 1_000_000);
+    }
+    for my $result (qw(valid invalid)) {
+        my $metric = "mysite_request_breakdown_${result}_total";
+        push @out, "# TYPE $metric counter",
+            "$metric " . ($self->store->get("breakdown:$result") // 0);
+    }
 
     for my $name (sort keys %{ $self->histograms }) {
         my $count = 0;
@@ -137,6 +151,18 @@ sub _handle_http_event {
     return unless ($event{action} // '') eq 'request';
 
     $self->_record_duration('mysite_http_request_duration_ms', $event{duration_ms});
+
+    # Only complete HTTP traces contribute to the component denominator.
+    return unless exists $event{timing_valid};
+    unless ($event{timing_valid}) {
+        $self->store->inc('breakdown:invalid');
+        return;
+    }
+    for my $name (@components) {
+        my $us = $event{component_us}{$name};
+        $self->store->inc("breakdown:${name}:us", $us) if $us;
+    }
+    $self->store->inc('breakdown:valid');
 
     return;
 }

@@ -10,10 +10,15 @@ has obs => (
     required => 1,
 );
 
+has timing_provider => (is => 'ro');
+
 sub query_start {
     my ($self, $sql, @bind) = @_;
 
-    $self->{_started} = [ gettimeofday ];
+    # DBIC also runs outside Dancer requests.
+    my $timing = eval { $self->timing_provider && $self->timing_provider->() };
+    $timing->start('database') if $timing;
+    $self->{_query} = [$timing, [gettimeofday]];
 
     return;
 }
@@ -21,15 +26,14 @@ sub query_start {
 sub query_end {
     my ($self, $sql, @bind) = @_;
 
-    return unless $self->{_started};
-
-    my $duration_ms =
-        tv_interval($self->{_started}) * 1000;
-
-    delete $self->{_started};
+    my $query = delete $self->{_query} or return;
+    my ($timing, $start) = @$query;
+    my $sample = $timing && $timing->stop('database');
+    my $duration_ms = $sample ? $sample->{duration_ms} : tv_interval($start) * 1000;
 
     $self->obs->event(
         domain      => 'database',
+        request_id  => $timing ? $timing->request_id : undef,
         action      => 'query',
         duration_ms => $duration_ms,
     );
