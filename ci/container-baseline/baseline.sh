@@ -108,6 +108,8 @@ status=0
 docker exec "$app" perl /ci/smoke.pl | tee "$evidence/smoke.tap" || status=1
 docker exec "$app" prove /app/t/003_article_jsonld.t | tee "$evidence/jsonld.tap" || status=1
 if [ "$functional" = 1 ]; then
+  docker exec "$app" prove -I/app/lib /app/t/observability_metrics.t /app/t/request_timing.t /app/t/request_timing_psgi.t \
+    | tee "$evidence/timing.tap" || status=1
   docker exec "$app" perl /ci/functional.pl | tee "$evidence/functional.tap" || status=1
 fi
 exit "$status"

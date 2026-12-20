@@ -2,7 +2,7 @@ package MySite::Hooks;
 
 use Dancer2 appname => 'MySite';
 use Dancer2::Plugin::DBIC;
-use Time::HiRes;
+use MySite::Observability::Request;
 
 use Data::UUID;
 
@@ -24,8 +24,8 @@ hook before_template_render => sub {
   # Add the user session to the tokens for template access
   $tokens->{user} = session->read('user');
 
-  # metrics
-  var template_request_start_time => Time::HiRes::time();
+  my $timing = var('timing');
+  $timing->start('template') if $timing;
 
   # last 5 articles for sidebar
   my $articles = schema->resultset('Article')->search(
@@ -92,65 +92,56 @@ hook before_template_render => sub {
 };
 
 hook after_template_render => sub {
-
-    my $end_time   = Time::HiRes::time();
-    my $start_time = var('template_request_start_time');
-    my $duration_ms = ($end_time - $start_time) * 1000;
-    my $markdown_ms = var('markdown_render_total') // 0;
-    my $duration_self_ms = $duration_ms - $markdown_ms;
-    $duration_self_ms = 0 if $duration_self_ms < 0;
-
-    # debug "Template render duration: $duration_ms ms (self: $duration_self_ms ms, markdown: $markdown_ms ms)";
-
-    $MySite::obs->event(
-        domain           => 'template',
-        action           => 'render',
-        request_id       => var('request_id'),
-        duration_ms      => $duration_ms,
-        duration_self_ms => $duration_self_ms,
-    );
+  my $timing = var('timing') or return;
+  my $sample = $timing->stop('template') or return;
+  $MySite::obs->event(
+    domain => 'template', action => 'render',
+    request_id => $timing->request_id, %$sample,
+  );
 };
 
 hook before => sub {
-  # debug "Request started: ", request->method, " ", request->path;
-  var request_start_time => Time::HiRes::time();
-  # debug "Assigned request_start_time: ", var('request_start_time');
-  var request_id => $uuid_gen->create_str();
-  # debug "Assigned request_id: ", var('request_id');
-  var markdown_render_total => 0;
-
+  my $id = $uuid_gen->create_str();
+  var request_id => $id;
+  var timing => MySite::Observability::Request->new(request_id => $id);
 };
 
 hook after => sub {
   my $response = shift;
-  my $request_start_time = var('request_start_time');
-  my $request_end_time = Time::HiRes::time();
-  my $duration = $request_end_time - $request_start_time;
-  # debug "Request ended: ", request->method, " ", request->path, " (", $response->status, ") in ", sprintf("%.3f", $duration), " seconds";
+  my $timing = var('timing') or return;
+  my $summary = $timing->finish or return;
+  var timing => undef;
 
-  # Metric
-  if (request->path =~ m{^/metrics(?:/|$)}) {
-    $MySite::obs->event(
-      domain      => 'metrics',
-      action      => 'scrape',
-      request_id  => var('request_id'),
-      duration_ms => int($duration * 1000),
-    );
-  }else{
-    $MySite::obs->event(
-      domain      => 'http',
-      action      => 'request',
-      request_id  => var('request_id'),
-      duration_ms => int($duration * 1000),
-    );
+  my $path = request->path;
+  my $domain = $path =~ m{^/metrics(?:/|$)} ? 'metrics'
+             : $path =~ m{^/health/?$}      ? 'health'
+             : 'http';
+  $MySite::obs->event(
+    domain => $domain,
+    action => $domain eq 'metrics' ? 'scrape' : 'request',
+    request_id => $timing->request_id,
+    %$summary,
+  );
+
+  my %fields = (
+    duration_ms => $summary->{duration_ms},
+    timing_valid => $summary->{timing_valid},
+  );
+  if ($domain eq 'http' && $summary->{timing_valid}) {
+    for my $name (qw(database template markdown other)) {
+      my $key = $name eq 'database' ? 'db' : $name;
+      $fields{"${key}_ms"} = $summary->{component_us}{$name} / 1000;
+      $fields{"${key}_count"} = $summary->{counts}{$name} // 0
+        unless $name eq 'other';
+    }
   }
 
-  # Log event for Loki
   $MySite::obs->event(
+    %fields,
     domain      => 'http_request',
     action      => 'request',
     request_id  => var('request_id'),
-    path        => request->path,
+    path        => $path,
     method      => request->method,
     status      => $response->status,
     user_agent  => request->user_agent,

@@ -78,7 +78,8 @@ my $storage = schema->storage;
 
 $storage->debugobj(
     MySite::Schema::Debug::Metrics->new(
-      obs => $obs
+      obs => $obs,
+      timing_provider => sub { return var('timing') },
     )
 );
 
