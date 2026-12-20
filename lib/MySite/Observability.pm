@@ -79,79 +79,39 @@ sub event {
     return;
 }
 
+# Each timed event contributes to exactly one bin. Untimed events
+# contribute only to the corresponding event total.
+my %event_total = (
+    mysite_http_request_duration_ms => 'mysite_http_requests_total',
+    mysite_db_query_duration_ms => 'mysite_db_queries_total',
+    mysite_markdown_render_duration_ms => 'mysite_markdown_render_total',
+    mysite_template_render_duration_ms => 'mysite_template_render_total',
+    mysite_metrics_scrape_duration_ms => 'mysite_metrics_scrapes_total',
+);
+
 sub prometheus_export {
     my ($self) = @_;
+    my @out = (
+        '# TYPE mysite_crawler_requests_total counter',
+        'mysite_crawler_requests_total '
+            . ($self->store->get('mysite_crawler_requests_total') // 0),
+    );
 
-    my @out;
-
-    #
-    # Counters
-    #
-
-    push @out,
-        "# TYPE mysite_http_requests_total counter",
-        "mysite_http_requests_total "
-            . ($self->store->get('mysite_http_requests_total') // 0);
-
-    push @out,
-        "# TYPE mysite_db_queries_total counter",
-        "mysite_db_queries_total "
-            . ($self->store->get('mysite_db_queries_total') // 0);
-
-    push @out,
-        "# TYPE mysite_crawler_requests_total counter",
-        "mysite_crawler_requests_total "
-            . ($self->store->get('mysite_crawler_requests_total') // 0);
-    push @out,
-        "# TYPE mysite_markdown_render_total counter",
-        "mysite_markdown_render_total "
-            . ($self->store->get('mysite_markdown_render_total') // 0);
-
-    push @out,
-        "# TYPE mysite_template_render_total counter",
-        "mysite_template_render_total "
-            . ($self->store->get('mysite_template_render_total') // 0);
-    
-    push @out,
-        "# TYPE mysite_metrics_scrapes_total counter",
-        "mysite_metrics_scrapes_total "
-            . ($self->store->get('mysite_metrics_scrapes_total') // 0);
-    #
-    # Histograms
-    #
-
-    foreach my $name (
-        sort keys %{ $self->histograms }
-    ) {
-
+    for my $name (sort keys %{ $self->histograms }) {
+        my $count = 0;
         push @out, "# TYPE $name histogram";
-
-        foreach my $bucket (
-            @{ $self->_buckets_for_histogram($name) }
-        ) {
-            push @out,
-                qq{$name\_bucket{le="$bucket"} }
-                . ($self->store->get(
-                    "${name}_bucket_$bucket"
-                ) // 0);
+        for my $limit (@{ $self->_buckets_for_histogram($name) }, '+Inf') {
+            $count += $self->store->get("v2:${name}:bin:$limit") // 0;
+            push @out, qq{${name}_bucket{le="$limit"} $count};
         }
 
-        push @out,
-            qq{$name\_bucket{le="+Inf"} }
-            . ($self->store->get(
-                "${name}_bucket_Inf"
-            ) // 0);
+        my $us = $self->store->get("v2:${name}:sum_us") // 0;
+        push @out, "${name}_sum " . ($us / 1000), "${name}_count $count";
 
-        push @out,
-            "${name}_sum "
-            . ($self->store->get(
-                "${name}_sum"
-            ) // 0),
-
-            "${name}_count "
-            . ($self->store->get(
-                "${name}_count"
-            ) // 0);
+        if (my $total = $event_total{$name}) {
+            my $untimed = $self->store->get("v2:${name}:untimed") // 0;
+            push @out, "# TYPE $total counter", "$total " . ($count + $untimed);
+        }
     }
 
     return join("\n", @out) . "\n";
@@ -176,16 +136,7 @@ sub _handle_http_event {
 
     return unless ($event{action} // '') eq 'request';
 
-    $self->_inc_counter(
-        'mysite_http_requests_total'
-    );
-
-    if (defined $event{duration_ms}) {
-        $self->_observe_histogram(
-            'mysite_http_request_duration_ms',
-            $event{duration_ms}
-        );
-    }
+    $self->_record_duration('mysite_http_request_duration_ms', $event{duration_ms});
 
     return;
 }
@@ -195,16 +146,7 @@ sub _handle_database_event {
 
     return unless ($event{action} // '') eq 'query';
 
-    $self->_inc_counter(
-        'mysite_db_queries_total'
-    );
-
-    if (defined $event{duration_ms}) {
-        $self->_observe_histogram(
-            'mysite_db_query_duration_ms',
-            $event{duration_ms}
-        );
-    }
+    $self->_record_duration('mysite_db_query_duration_ms', $event{duration_ms});
 
     return;
 }
@@ -226,16 +168,7 @@ sub _handle_markdown_event {
 
     return unless ($event{action} // '') eq 'render';
 
-    $self->_inc_counter(
-        'mysite_markdown_render_total'
-    );
-
-    if (defined $event{duration_ms}) {
-        $self->_observe_histogram(
-            'mysite_markdown_render_duration_ms',
-            $event{duration_ms}
-        );
-    }
+    $self->_record_duration('mysite_markdown_render_duration_ms', $event{duration_ms});
 
     return;
 }
@@ -245,17 +178,7 @@ sub _handle_template_event {
 
     return unless ($event{action} // '') eq 'render';
 
-    $self->_inc_counter(
-        'mysite_template_render_total'
-    );
-
-    if (defined $event{duration_ms}) {
-        # print "Observing template render duration: $event{duration_ms} ms\n";
-        $self->_observe_histogram(
-            'mysite_template_render_duration_ms',
-            $event{duration_ms}
-        );
-    }
+    $self->_record_duration('mysite_template_render_duration_ms', $event{duration_ms});
     
     if (defined $event{duration_self_ms}) {
         # print "Observing template render self duration: $event{duration_self_ms} ms\n";
@@ -277,32 +200,32 @@ sub _inc_counter {
     return;
 }
 
+sub _record_duration {
+    my ($self, $name, $value) = @_;
+
+    unless (defined $value) {
+        return $self->store->inc("v2:${name}:untimed");
+    }
+    return $self->_observe_histogram($name, $value);
+}
+
 sub _observe_histogram {
     my ($self, $name, $value) = @_;
 
-    foreach my $bucket (
-        @{ $self->_buckets_for_histogram($name) }
-    ) {
-        if ($value <= $bucket) {
-            $self->store->inc(
-                "${name}_bucket_$bucket"
-            );
+    # Use disjoint bins and integer microseconds for atomic increments.
+    # A clock adjustment must never produce a negative Memcached delta.
+    $value = 0 if $value < 0;
+    my $bin = '+Inf';
+    for my $limit (@{ $self->_buckets_for_histogram($name) }) {
+        if ($value <= $limit) {
+            $bin = $limit;
+            last;
         }
     }
 
-    $self->store->inc(
-        "${name}_bucket_Inf"
-    );
-
-    $self->store->add(
-        "${name}_sum",
-        $value
-    );
-
-    $self->store->inc(
-        "${name}_count"
-    );
-
+    return unless defined $self->store->inc("v2:${name}:bin:$bin");
+    my $us = int($value * 1000 + 0.5);
+    $self->store->inc("v2:${name}:sum_us", $us) if $us;
     return;
 }
 
@@ -322,16 +245,7 @@ sub _handle_metrics_event {
 
     return unless ($event{action} // '') eq 'scrape';
 
-    $self->_inc_counter(
-        'mysite_metrics_scrapes_total'
-    );
-
-    if (defined $event{duration_ms}) {
-        $self->_observe_histogram(
-            'mysite_metrics_scrape_duration_ms',
-            $event{duration_ms}
-        );
-    }
+    $self->_record_duration('mysite_metrics_scrape_duration_ms', $event{duration_ms});
 
     return;
 }
