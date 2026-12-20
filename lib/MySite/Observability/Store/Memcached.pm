@@ -44,24 +44,16 @@ sub set {
 
 sub inc {
     my ($self, $key, $amount) = @_;
-    # print "Incrementing key: $key by amount: ", ($amount // 1), "\n";
-
     $amount //= 1;
 
-    # Inc gaat via add, omdat die wel ontbrekende keys aanmaakt.
-    return $self->add($key, $amount);
+    my $client = $self->client;
+    my $result = $client->incr($key, $amount);
+    return $result if defined $result;
 
+    # Only one worker can initialize a missing key. If another worker
+    # won the race, apply our delta to its value instead of overwriting it.
+    return $amount if $client->add($key, $amount);
+    return $client->incr($key, $amount);
 }
 
-
-sub add {
-    my ($self, $key, $amount) = @_;
-
-    $amount //= 0;
-
-    my $current = $self->get($key) // 0;
-    my $new = $current + $amount;
-
-    return $self->client->set($key, $new);
-}
 1;
