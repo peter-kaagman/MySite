@@ -1,24 +1,5 @@
 name: MySite container validation
 on:
-  push:
-    branches:
-      - feature/container-refactoring
-      - main
-    paths:
-      - Dockerfile_MySite
-      - cpanfile
-      - cpanfile.snapshot
-      - .dockerignore
-      - '.github/workflows/container-validation.yml'
-      - 'ci/container-baseline/**'
-      - 'lib/**'
-      - 'bin/**'
-      - 'views/**'
-      - 'public/**'
-      - 'config.yml'
-      - 'environments/**'
-      - 'db/**'
-      - 't/**'
   pull_request:
     branches: [main]
   workflow_dispatch:
