@@ -51,6 +51,9 @@ has loki_enabled => (
     default => sub { 0 },
 );
 
+my %html_counters = map { $_ => "mysite_html_${_}_total" }
+    qw(hits missing stale render_errors);
+
 sub event {
     my ($self, %event) = @_;
     # print "Observability event: ", Dumper(\%event), "\n";
@@ -65,6 +68,10 @@ sub event {
     }
     elsif ($domain eq 'crawler') {
         $self->_handle_crawler_event(%event);
+    }
+    elsif ($domain eq 'article_html') {
+        my $counter = $html_counters{$event{action} // ''};
+        $self->_inc_counter($counter) if defined $counter;
     }
     elsif ($domain eq 'markdown') {
         $self->_handle_markdown_event(%event);
@@ -106,6 +113,11 @@ sub prometheus_export {
         'mysite_crawler_requests_total '
             . ($self->store->get('mysite_crawler_requests_total') // 0),
     );
+
+    for my $metric (sort values %html_counters) {
+        push @out, "# TYPE $metric counter",
+            "$metric " . ($self->store->get($metric) // 0);
+    }
 
     push @out, '# TYPE mysite_request_component_seconds_total counter';
     for my $name (@components) {

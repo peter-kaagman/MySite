@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS "article" (
   "created" timestamp DEFAULT current_timestamp,
   "published" timestamp,
   "abstract" text NOT NULL,
+  "abstract_html" text,
+  "abstract_render_version" integer,
   "meta_title" varchar(255),
   "meta_description" text,
   "deleted_at" datetime,
@@ -86,6 +88,8 @@ CREATE TABLE IF NOT EXISTS "article_content" (
   "editorid" integer NOT NULL,
   "created" timestamp DEFAULT current_timestamp,
   "content" text NOT NULL,
+  "body_html" text,
+  "render_version" integer,
   FOREIGN KEY ("articleid") REFERENCES "article"("article_id") ON DELETE NO ACTION ON UPDATE NO ACTION,
   FOREIGN KEY ("editorid") REFERENCES "user"("user_id") ON DELETE NO ACTION ON UPDATE NO ACTION
 );

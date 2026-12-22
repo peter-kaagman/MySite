@@ -5,6 +5,7 @@ use utf8;
 use Dancer2 appname => 'MySite', with => {};
 use Dancer2::Plugin::DBIC;
 
+use MySite::ArticleHTML qw(pandoc display_html);
 use Exporter 'import';
 # # use parent 'Exporter::Tiny';
 use Time::HiRes qw(gettimeofday tv_interval);
@@ -21,7 +22,7 @@ sub render_markdown {
   my $timing = var('timing');
   my $start = [gettimeofday];
   $timing->start('markdown') if $timing;
-  my $html = eval { _run_pandoc($markdown) };
+  my $html = eval { pandoc($markdown) };
   my $error = $@;
   my $sample = $timing && $timing->stop('markdown');
   die $error if length $error;
@@ -33,38 +34,30 @@ sub render_markdown {
   return $html;
 }
 
-sub _run_pandoc {
-  my ($markdown) = @_;
-  # Gebruik Pandoc via een systemcall voor conversie (GFM+link_attributes -> HTML)
-  # Hiermee werken attributen als {:target="_blank"} in Markdown-links
-  require IPC::Open2;
-  my $pid = IPC::Open2::open2(my $out, my $in, 'pandoc', '-f', 'markdown+link_attributes', '-t', 'html');
-  binmode $in,  ':utf8';
-  binmode $out, ':utf8';
-  print $in $markdown;
-  close $in;
-  local $/ = undef;
-  my $html = <$out>;
-  # warn "PANDOC HTML: \n$html\n";
-  close $out;
-  waitpid($pid, 0);
-
-  # Post-process: Zet mermaid codeblokken om naar <pre class="mermaid">...</pre> en decodeer HTML-entiteiten
-  if (defined $html) {
-    use HTML::Entities ();
-    # Vang zowel <pre><code class="language-mermaid">...</code></pre> als <pre class="mermaid"><code>...</code></pre>
-    $html =~ s{<pre><code class="language-mermaid">(.*?)</code></pre>}{
-      my $code = $1;
-      $code = HTML::Entities::decode_entities($code);
-      qq{<pre class="mermaid">$code</pre>};
-    }gsie;
-    $html =~ s{<pre class="mermaid"><code>(.*?)</code></pre>}{
-      my $code = $1;
-      $code = HTML::Entities::decode_entities($code);
-      qq{<pre class="mermaid">$code</pre>};
-    }gsie;
+sub render_article_markdown {
+  my $html = eval { render_markdown(@_) };
+  my $reason = $@;
+  if (length $reason) {
+    $MySite::obs->event(domain => 'article_html', action => 'render_errors');
+    die $reason;
   }
-  return $html // '';
+  return $html;
+}
+
+sub article_html {
+  my ($row, $field) = @_;
+  return display_html($row, $field, \&render_article_markdown, sub {
+    my ($action, $reason) = @_;
+    if ($action eq 'repair_failed') {
+      error "HTML repair failed for $field id=" . $row->id . ": $reason";
+      return;
+    }
+    $MySite::obs->event(domain => 'article_html', action => $action);
+  });
+}
+
+sub article_abstracts {
+  return { map { $_->article_id => article_html($_, 'abstract') } @_ };
 }
 
 # Slug helper: normalize text to URL-safe slug

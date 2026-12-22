@@ -19,6 +19,8 @@ __PACKAGE__->add_columns(
   "editorid",           { data_type => "integer",   is_nullable => 0, is_foreign_key => 1 },
   "created",            { data_type => "timestamp", is_nullable => 1, default_value => \"current_timestamp"},
   "content",            { data_type => "text",      is_nullable => 0 },
+  "body_html", { data_type => "text", is_nullable => 1 },
+  "render_version", { data_type => "integer", is_nullable => 1 },
 );
 
 

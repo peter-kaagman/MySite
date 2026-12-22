@@ -29,7 +29,7 @@
         <h1 class='article_title'><% article.title %></h1>
     </div>
     <div class='row' id='article_content'>
-        <div class='col-sm-12'><% render_markdown(article_content) %></div>
+        <div class='col-sm-12'><% article_content %></div>
     </div>
 </div>
 

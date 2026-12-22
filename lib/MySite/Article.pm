@@ -10,7 +10,8 @@ use FindBin;
 use Time::Piece;
 # use Text::Markdown 'markdown';
 use String::Util qw(trim);
-use MySite::Utils qw(render_markdown user_can_edit slugify unique_slug datetime_to_human);
+use MySite::ArticleHTML qw(rendered_fields);
+use MySite::Utils qw(user_can_edit slugify unique_slug datetime_to_human);
 use MySite::ErrorHandler qw(db_guard json_error template_error user_context);
 
 # Route handlers
@@ -71,10 +72,9 @@ sub _get_article {
   # debug "Article content: ", $content ? $content->content : 'No content yet';
   
   # Handle skeleton articles with no content yet
-  #my $content_row = $content->first;
-  my $content_text;
-  $content_text = $content ?  $content->content : 'Nog geen inhoud beschikbaar.';
-  # debug "Article content: ", $content_text;
+  my $content_text = $content
+    ? MySite::Utils::article_html($content, 'content')
+    : 'Nog geen inhoud beschikbaar.';
 
   my $breadcrumbs = [
     {
@@ -98,7 +98,6 @@ sub _get_article {
     'article' => $article,
     'latest_content' => $content,
     'article_content' => $content_text,
-    'render_markdown' => \&MySite::Utils::render_markdown,
     'show_content' => 1,
     'breadcrumbs' => $breadcrumbs,
     'page_type' => 'article',
@@ -237,43 +236,37 @@ sub _field_update {
   my $field = route_parameters->get('field');
   my $trimmed_value = trim($data->{value} // '');
 
+  return json_error(message => 'Derived field', status => 400)
+    if $field =~ /\A(?:body_html|render_version|abstract_html|abstract_render_version)\z/i;
+  my $derived = {};
   if ($field eq 'content' || $field eq 'abstract') {
-    unless (length $trimmed_value) {
-      return json_error(message => 'Field cannot be empty', status => 400);
+    return json_error(message => 'Field cannot be empty', status => 400)
+      if $field eq 'content' && !length $trimmed_value;
+    $derived = eval { rendered_fields($field, $trimmed_value, \&MySite::Utils::render_article_markdown) };
+    unless ($derived) {
+      error "Render failed for $field article=" . $article->id . ": $@";
+      return json_error(message => 'Markdown rendering failed', status => 500);
     }
   }
-  
+
   # For content, we need to create a new version
   if ($field eq 'content') {
-    debug "Update content with value ", $data->{value};
-
-    # Get the article content
-    my $content = $article->search_related(
-      'article_contents',
-      {},
-      {
-          order_by => {'-desc' => ['version']},
-          rows => 1,
-          page => 1
-      }
-    );
-    
-    # Handle skeleton articles with no content yet
     my $t = localtime;
-    my $newVersion = 1;
-    if (my $latest = $content->first) {
-      $newVersion = $latest->version() + 1;
-    }
-    
+    my $newVersion;
     my ($content_ok) = db_guard(
       action => 'create article content version',
       user => $user,
       code => sub {
-        $content->create({
-          content  => $trimmed_value,
-          version  => $newVersion,
-          editorid => $user->{'id'},
-          created  => $t->datetime,
+        schema->txn_do(sub {
+          my $versions = $article->article_contents;
+          $newVersion = ($versions->get_column('version')->max // 0) + 1;
+          $versions->create({
+            content => $trimmed_value,
+            %$derived,
+            version => $newVersion,
+            editorid => $user->{'id'},
+            created => $t->datetime,
+          });
         });
         return 1;
       }
@@ -347,7 +340,8 @@ sub _field_update {
       user => $user,
       code => sub {
         $article->update({
-          $field => $trimmed_value
+          $field => $trimmed_value,
+          %$derived,
         });
         return 1;
       }
@@ -479,7 +473,8 @@ sub _post_article_new {
         slugtitle  => $slugtitle,
         authorid   => $user->{id},
         categoryid => $category->category_id,
-        abstract   => '', # Empty for now, will be filled in edit view
+        abstract   => '',
+        %{rendered_fields('abstract', '', \&MySite::Utils::render_article_markdown)},
       });
 
       # Add keywords if provided
@@ -729,6 +724,7 @@ my $breadcrumbs = [
 
    
   template 'article/list' => {
+    abstracts => MySite::Utils::article_abstracts(@articles_sorted),
     'title'            => 'Artikelen over Perl, Kubernetes en Softwareontwikkeling | MySite',
     'meta_description' => 'Verzameling artikelen over Perl, Microsoft Graph, Kubernetes, cloudarchitectuur, observability, softwareontwikkeling en hobbyprojecten.',
     'list_header'      => 'Artikelen over Perl, Kubernetes en Softwareontwikkeling',

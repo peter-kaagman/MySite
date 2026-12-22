@@ -44,7 +44,7 @@
                     <hr>
                     <!-- <a class='anchor_abstract' href='./article/<% article.slug %>'> -->
                     <!-- <a class='anchor_abstract' href='<% article_url %>'> -->
-                        <% article.abstract %>
+                        <% abstracts.${article.article_id} %>
                     <!-- </a> -->
                 </div>
                 <div class='row'>
