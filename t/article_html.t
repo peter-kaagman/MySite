@@ -4,7 +4,7 @@ use Test::More;
 use File::Temp qw(tempdir);
 use FindBin;
 use MySite::Schema;
-use MySite::ArticleHTML qw(pandoc rendered_fields read_html is_current);
+use MySite::ArticleHTML qw(pandoc rendered_fields read_html display_html is_current);
 
 my $root = "$FindBin::Bin/..";
 my $file = tempdir(CLEANUP => 1) . '/legacy.sqlite';
@@ -16,8 +16,13 @@ $db->do('CREATE TABLE article_content (article_content_id INTEGER PRIMARY KEY, a
 $db->do(q{INSERT INTO article VALUES (1, '', 'SEO')});
 $db->do(q{INSERT INTO article_content VALUES (1,1,1,'**First**'), (2,1,2,'Second')});
 
+open my $patch, '<', "$root/db_patches/006_article_html.sql" or die $!;
+my $sql = do { local $/; <$patch> };
+close $patch;
+$db->do($_) for grep { /\S/ } split /;/, $sql;
+
 sub batch {
-    open my $fh, '-|', $^X, "$root/bin/article-html.pl", '--migrate', $file or die $!;
+    open my $fh, '-|', $^X, "$root/bin/article-html.pl", $file or die $!;
     my $output = do { local $/; <$fh> };
     close $fh or die "Batch failed: $?";
     return $output;
@@ -51,4 +56,17 @@ like($@, qr/Source changed/, 'concurrent edit detected');
 ok(!defined $rs->find(1)->body_html, 'stale HTML not written');
 like(batch(), qr/rendered=1 skipped=2 failed=0/, 'repair missing only');
 like(pandoc("~~~mermaid\nA --> B\n~~~"), qr/<pre class="mermaid">A --(?:>|&gt;) B/, 'Mermaid wrapper');
+my @events;
+my $report = sub { push @events, $_[0] };
+my $fail = sub { die "Pandoc failed\n" };
+my $row = $rs->find(2);
+my $html = $row->body_html;
+is(display_html($row, 'content', $fail, $report), $html, 'hit skips Pandoc');
+$row->update({render_version => undef});
+is(display_html($row, 'content', $fail, $report), $html, 'serve previous HTML on render failure');
+ok(!is_current($rs->find(2), 'content'), 'stale HTML stays stale');
+$row->update({body_html => undef, content => '<em>text</em>'});
+is(display_html($row, 'content', $fail, $report), '&lt;em&gt;text&lt;/em&gt;', 'missing HTML degrades to escaped source');
+ok(!defined $rs->find(2)->body_html, 'no escaped fallback persisted');
+is_deeply(\@events, [qw(hits stale repair_failed missing repair_failed)], 'read outcomes and errors');
 done_testing;

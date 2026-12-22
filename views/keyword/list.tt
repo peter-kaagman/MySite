@@ -6,7 +6,7 @@
         <a href="<% base_url %><% article.url %>">
           <% article.title %>
         </a>@<% article.created %><br>
-        <% article.display_abstract %>
+        <% abstracts.${article.article_id} %>
       </li>
     <% END %>
   </ul>

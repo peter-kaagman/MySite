@@ -33,6 +33,7 @@ sub category_overview {
 
 
   template 'article/list' => {
+    abstracts => MySite::Utils::article_abstracts(@articles),
     title    => 'MySite artikelen voor de categorie: ' . $category->title,
     meta_description => $category->meta_description || 'Welkom op MySite, een lijst van artikelen in de categorie: ' . $category->title,
     list_header      => "Artikelen in de categorie ".$category->title,

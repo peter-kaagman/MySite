@@ -11,7 +11,7 @@ use Time::Piece;
 # use Text::Markdown 'markdown';
 use String::Util qw(trim);
 use MySite::ArticleHTML qw(rendered_fields);
-use MySite::Utils qw(render_markdown user_can_edit slugify unique_slug datetime_to_human);
+use MySite::Utils qw(user_can_edit slugify unique_slug datetime_to_human);
 use MySite::ErrorHandler qw(db_guard json_error template_error user_context);
 
 # Route handlers
@@ -242,7 +242,7 @@ sub _field_update {
   if ($field eq 'content' || $field eq 'abstract') {
     return json_error(message => 'Field cannot be empty', status => 400)
       if $field eq 'content' && !length $trimmed_value;
-    $derived = eval { rendered_fields($field, $trimmed_value, \&render_markdown) };
+    $derived = eval { rendered_fields($field, $trimmed_value, \&MySite::Utils::render_article_markdown) };
     unless ($derived) {
       error "Render failed for $field article=" . $article->id . ": $@";
       return json_error(message => 'Markdown rendering failed', status => 500);
@@ -474,7 +474,7 @@ sub _post_article_new {
         authorid   => $user->{id},
         categoryid => $category->category_id,
         abstract   => '',
-        %{rendered_fields('abstract', '', \&render_markdown)},
+        %{rendered_fields('abstract', '', \&MySite::Utils::render_article_markdown)},
       });
 
       # Add keywords if provided
@@ -724,6 +724,7 @@ my $breadcrumbs = [
 
    
   template 'article/list' => {
+    abstracts => MySite::Utils::article_abstracts(@articles_sorted),
     'title'            => 'Artikelen over Perl, Kubernetes en Softwareontwikkeling | MySite',
     'meta_description' => 'Verzameling artikelen over Perl, Microsoft Graph, Kubernetes, cloudarchitectuur, observability, softwareontwikkeling en hobbyprojecten.',
     'list_header'      => 'Artikelen over Perl, Kubernetes en Softwareontwikkeling',

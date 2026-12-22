@@ -2,8 +2,9 @@ package MySite::ArticleHTML;
 use strict;
 use warnings;
 use File::Temp ();
+use HTML::Entities qw(encode_entities);
 use Exporter 'import';
-our @EXPORT_OK = qw(pandoc rendered_fields read_html is_current);
+our @EXPORT_OK = qw(pandoc rendered_fields read_html display_html is_current);
 
 # Bump when Pandoc, its options or our HTML post-processing change.
 use constant RENDER_VERSION => 1;
@@ -50,6 +51,25 @@ sub is_current {
     my ($html, $version) = @{$columns{$field} or die "Unknown source field"};
     return defined($row->get_column($html))
         && ($row->get_column($version) // 0) == RENDER_VERSION;
+}
+
+# Only web requests may degrade gracefully. Batch repairs must report failures.
+sub display_html {
+    my ($row, $field, $render, $report) = @_;
+    my ($html) = @{$columns{$field} or die "Unknown source field"};
+    my $stored = $row->get_column($html);
+    if (is_current($row, $field)) {
+        $report->('hits');
+        return $stored;
+    }
+    $report->(defined $stored ? 'stale' : 'missing');
+    my $value = eval { read_html($row, $field, $render) };
+    my $error = $@;
+    return $value unless length $error;
+
+    $report->('repair_failed', $error);
+    return $stored if defined $stored;
+    return encode_entities($row->get_column($field));
 }
 
 sub read_html {

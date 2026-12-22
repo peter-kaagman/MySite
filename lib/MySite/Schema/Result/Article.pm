@@ -139,12 +139,6 @@ sub _validate_slug {
   return 1;
 }
 
-sub display_abstract {
-    my ($self) = @_;
-    require MySite::Utils;
-    return MySite::Utils::article_html($self, 'abstract');
-}
-
 sub latest_content {
     my ($self) = @_;
 

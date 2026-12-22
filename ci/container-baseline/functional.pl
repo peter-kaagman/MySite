@@ -117,7 +117,9 @@ like($admin->get("$base/article/$slug")->decoded_content, qr/Stored marker/, 'cu
 $db->do('UPDATE article_content SET render_version=0 WHERE articleid=? AND version=2', undef, $id);
 like($admin->get("$base/article/$slug")->decoded_content, qr/Second version/, 'stale body repaired');
 $db->do('UPDATE article SET abstract_html=NULL WHERE article_id=1');
-is($admin->get("$base/article/list")->code, 200, 'list renders legacy abstract');
+my $listing = $admin->get("$base/article/list");
+is($listing->code, 200, 'list renders legacy abstract');
+like($listing->decoded_content, qr{<strong>CI summary</strong>}, 'list shows rendered abstract');
 like($db->selectrow_array('SELECT abstract_html FROM article WHERE article_id=1'), qr/Synthetic article/, 'list repaired missing abstract');
 is(json_post($admin, "/article/update/abstract/$id", {value => ''})->code, 200, 'clear abstract');
 is($db->selectrow_array('SELECT abstract_html FROM article WHERE article_id=?', undef, $id), '', 'no stale abstract');

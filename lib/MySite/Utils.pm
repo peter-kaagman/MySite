@@ -5,7 +5,7 @@ use utf8;
 use Dancer2 appname => 'MySite', with => {};
 use Dancer2::Plugin::DBIC;
 
-use MySite::ArticleHTML qw(pandoc read_html);
+use MySite::ArticleHTML qw(pandoc display_html);
 use Exporter 'import';
 # # use parent 'Exporter::Tiny';
 use Time::HiRes qw(gettimeofday tv_interval);
@@ -34,13 +34,30 @@ sub render_markdown {
   return $html;
 }
 
+sub render_article_markdown {
+  my $html = eval { render_markdown(@_) };
+  my $reason = $@;
+  if (length $reason) {
+    $MySite::obs->event(domain => 'article_html', action => 'render_errors');
+    die $reason;
+  }
+  return $html;
+}
+
 sub article_html {
   my ($row, $field) = @_;
-  my $html = eval { read_html($row, $field, \&render_markdown) };
-  return $html unless $@;
-  error "HTML repair failed for $field id=" . $row->id . ": $@";
-  require HTML::Entities;
-  return HTML::Entities::encode_entities($row->get_column($field));
+  return display_html($row, $field, \&render_article_markdown, sub {
+    my ($action, $reason) = @_;
+    if ($action eq 'repair_failed') {
+      error "HTML repair failed for $field id=" . $row->id . ": $reason";
+      return;
+    }
+    $MySite::obs->event(domain => 'article_html', action => $action);
+  });
+}
+
+sub article_abstracts {
+  return { map { $_->article_id => article_html($_, 'abstract') } @_ };
 }
 
 # Slug helper: normalize text to URL-safe slug

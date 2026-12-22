@@ -53,4 +53,10 @@ $obs->event(domain => 'template', action => 'render',
 $out = $obs->prometheus_export;
 like $out, qr/^mysite_template_render_total 1$/m, 'self time does not double count';
 like $out, qr/^mysite_template_render_self_duration_ms_sum 12$/m, 'self time';
+for my $action (qw(hits missing stale render_errors)) {
+    my $name = "mysite_html_${action}_total";
+    like $obs->prometheus_export, qr/^$name 0$/m, "$name starts at zero";
+    $obs->event(domain => 'article_html', action => $action);
+    like $obs->prometheus_export, qr/^$name 1$/m, "$name incremented";
+}
 done_testing;

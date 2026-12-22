@@ -43,6 +43,7 @@ sub _keyword_overview {
 
 
   template 'article/list' => {
+    abstracts => MySite::Utils::article_abstracts(@articles),
     title            => 'MySite artikelen voor het keyword: ' . $keyword->title,
     meta_description => 'Welkom op MySite, een lijst van artikelen met het keyword: ' . $keyword->title,
     list_header      => "Artikelen met het keyword ".$keyword->title,

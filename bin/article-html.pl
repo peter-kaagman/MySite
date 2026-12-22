@@ -7,30 +7,23 @@ use MySite::Schema;
 use MySite::ArticleHTML qw(pandoc read_html is_current);
 use Getopt::Long qw(GetOptions);
 
-my ($migrate, $article);
-GetOptions('migrate' => \$migrate, 'article=i' => \$article) && @ARGV == 1 && -f $ARGV[0]
-    or die "Usage: $0 [--migrate] [--article ID] existing.sqlite\n";
+my $article;
+GetOptions('article=i' => \$article) && @ARGV == 1 && -f $ARGV[0]
+    or die "Usage: $0 [--article ID] existing.sqlite\n";
 my $schema = MySite::Schema->connect("dbi:SQLite:dbname=$ARGV[0]", '', '',
     { sqlite_unicode => 1, RaiseError => 1 });
 my @jobs = (
     [qw(Article article article_id abstract abstract_html abstract_render_version)],
     [qw(ArticleContent article_content articleid content body_html render_version)],
 );
-$schema->txn_do(sub {
-    my $db = $schema->storage->dbh;
-    for my $job (@jobs) {
-        my (undef, $table, undef, undef, $html, $version) = @$job;
-        my %exists = map { $_->{name} => 1 }
-            @{$db->selectall_arrayref("PRAGMA table_info($table)", { Slice => {} })};
-        die "Missing table $table\n" unless %exists;
-        for my $col ($html, $version) {
-            next if $exists{$col};
-            die "Missing $table.$col (run with --migrate)\n" unless $migrate;
-            my $type = $col eq $html ? 'TEXT' : 'INTEGER';
-            $db->do("ALTER TABLE $table ADD COLUMN $col $type");
-        }
-    }
-});
+my $db = $schema->storage->dbh;
+for my $job (@jobs) {
+    my (undef, $table, undef, undef, $html, $version) = @$job;
+    my %exists = map { $_->{name} => 1 }
+        @{$db->selectall_arrayref("PRAGMA table_info($table)", { Slice => {} })};
+    die "Missing HTML columns on $table. Apply db_patches/006_article_html.sql first.\n"
+        unless $exists{$html} && $exists{$version};
+}
 
 my ($done, $skip, $fail) = (0, 0, 0);
 for my $job (@jobs) {
