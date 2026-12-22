@@ -22,6 +22,8 @@ __PACKAGE__->add_columns(
   "created",          { data_type => "timestamp", is_nullable => 1, default_value => \"current_timestamp"},
   "published",        { data_type => "timestamp", is_nullable => 1 },
   "abstract",         { data_type => "text",      is_nullable => 0 },
+  "abstract_html", { data_type => "text", is_nullable => 1 },
+  "abstract_render_version", { data_type => "integer", is_nullable => 1 },
   "meta_title",       { data_type => "varchar",   is_nullable => 1, size => 255 },
   "meta_description", { data_type => "text",      is_nullable => 1 },
   "deleted_at",       { data_type => "datetime",  is_nullable => 1 },
@@ -135,6 +137,12 @@ sub _validate_slug {
     die "Slug can only contain lowercase letters, numbers, hyphens and underscores: '$slug'";
   }
   return 1;
+}
+
+sub display_abstract {
+    my ($self) = @_;
+    require MySite::Utils;
+    return MySite::Utils::article_html($self, 'abstract');
 }
 
 sub latest_content {

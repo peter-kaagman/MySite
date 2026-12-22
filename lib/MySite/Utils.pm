@@ -5,6 +5,7 @@ use utf8;
 use Dancer2 appname => 'MySite', with => {};
 use Dancer2::Plugin::DBIC;
 
+use MySite::ArticleHTML qw(pandoc read_html);
 use Exporter 'import';
 # # use parent 'Exporter::Tiny';
 use Time::HiRes qw(gettimeofday tv_interval);
@@ -21,7 +22,7 @@ sub render_markdown {
   my $timing = var('timing');
   my $start = [gettimeofday];
   $timing->start('markdown') if $timing;
-  my $html = eval { _run_pandoc($markdown) };
+  my $html = eval { pandoc($markdown) };
   my $error = $@;
   my $sample = $timing && $timing->stop('markdown');
   die $error if length $error;
@@ -33,38 +34,13 @@ sub render_markdown {
   return $html;
 }
 
-sub _run_pandoc {
-  my ($markdown) = @_;
-  # Gebruik Pandoc via een systemcall voor conversie (GFM+link_attributes -> HTML)
-  # Hiermee werken attributen als {:target="_blank"} in Markdown-links
-  require IPC::Open2;
-  my $pid = IPC::Open2::open2(my $out, my $in, 'pandoc', '-f', 'markdown+link_attributes', '-t', 'html');
-  binmode $in,  ':utf8';
-  binmode $out, ':utf8';
-  print $in $markdown;
-  close $in;
-  local $/ = undef;
-  my $html = <$out>;
-  # warn "PANDOC HTML: \n$html\n";
-  close $out;
-  waitpid($pid, 0);
-
-  # Post-process: Zet mermaid codeblokken om naar <pre class="mermaid">...</pre> en decodeer HTML-entiteiten
-  if (defined $html) {
-    use HTML::Entities ();
-    # Vang zowel <pre><code class="language-mermaid">...</code></pre> als <pre class="mermaid"><code>...</code></pre>
-    $html =~ s{<pre><code class="language-mermaid">(.*?)</code></pre>}{
-      my $code = $1;
-      $code = HTML::Entities::decode_entities($code);
-      qq{<pre class="mermaid">$code</pre>};
-    }gsie;
-    $html =~ s{<pre class="mermaid"><code>(.*?)</code></pre>}{
-      my $code = $1;
-      $code = HTML::Entities::decode_entities($code);
-      qq{<pre class="mermaid">$code</pre>};
-    }gsie;
-  }
-  return $html // '';
+sub article_html {
+  my ($row, $field) = @_;
+  my $html = eval { read_html($row, $field, \&render_markdown) };
+  return $html unless $@;
+  error "HTML repair failed for $field id=" . $row->id . ": $@";
+  require HTML::Entities;
+  return HTML::Entities::encode_entities($row->get_column($field));
 }
 
 # Slug helper: normalize text to URL-safe slug
