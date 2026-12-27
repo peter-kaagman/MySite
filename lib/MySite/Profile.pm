@@ -52,6 +52,7 @@ sub _show_profile {
     ];
 
     return template 'profile/profile.tt' => {
+        title => $user->user_profile->display_name . ' | MySite', 
         profile_for => $user,
         meta_description => $user->user_profile->meta_description || "Bekijk het profiel van ".$user->user_profile->display_name." op MySite.",
         gravatar_hash => $user->user_profile->email ? md5_hex(lc($user->user_profile->email)) : '',
