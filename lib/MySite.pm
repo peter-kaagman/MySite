@@ -129,6 +129,7 @@ prefix '/api' => sub {
 # Keyword Route-definitie
 prefix '/keyword' => sub {
   get '/:slug' => \&MySite::Keyword::_keyword_overview;
+  post '/:slug/abstract' => \&MySite::Keyword::_update_abstract;
 };
 
 

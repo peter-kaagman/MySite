@@ -18,7 +18,8 @@ INSERT INTO role(role_id,name) VALUES (1,'Admin');
 INSERT INTO "user"(user_id,source,username,roleid,name,slug) VALUES
   (1,'test','fixture',1,'Fixture Author','fixture');
 INSERT INTO category(category_id,title,slug,meta_title) VALUES (1,'Fixture category','fixture','Fixture category');
-INSERT INTO keyword(keyword_id,title,slug) VALUES (1,'Fixture keyword','fixture');
+INSERT INTO keyword(keyword_id,title,slug,abstract) VALUES (1,'Fixture keyword','fixture','**Fixture keyword summary**');
+INSERT INTO keyword(keyword_id,title,slug) VALUES (2,'Empty keyword','empty-keyword');
 INSERT INTO page(page_id,name,slug,authorid,abstract,meta_title) VALUES (1,'Fixture home','index',1,'Synthetic landing page','Fixture home');
 INSERT INTO page_content(pageid,version,published,editorid,content) VALUES (1,1,'2026-01-01 00:00:00',1,'**Baseline home marker**');
 INSERT INTO article(article_id,title,slug,authorid,categoryid,published,abstract,meta_title,meta_description) VALUES

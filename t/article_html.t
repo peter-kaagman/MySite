@@ -4,7 +4,7 @@ use Test::More;
 use File::Temp qw(tempdir);
 use FindBin;
 use MySite::Schema;
-use MySite::ArticleHTML qw(pandoc rendered_fields read_html display_html is_current);
+use MySite::RenderedContent qw(pandoc rendered_fields read_html display_html is_current);
 
 my $root = "$FindBin::Bin/..";
 my $file = tempdir(CLEANUP => 1) . '/legacy.sqlite';

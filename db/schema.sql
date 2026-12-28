@@ -11,7 +11,10 @@ CREATE TABLE IF NOT EXISTS "keyword" (
   "keyword_id" INTEGER PRIMARY KEY NOT NULL,
   "title" text NOT NULL,
   "created" timestamp DEFAULT current_timestamp,
-  "slug" text
+  "slug" text,
+  "abstract" TEXT NOT NULL DEFAULT '',
+  "abstract_html" TEXT,
+  "abstract_render_version" INTEGER
 );
 CREATE UNIQUE INDEX "keyword_slug_unique" ON "keyword" ("slug");
 CREATE UNIQUE INDEX "keyword_title_unique" ON "keyword" ("title");

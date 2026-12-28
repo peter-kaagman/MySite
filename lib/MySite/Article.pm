@@ -10,7 +10,7 @@ use FindBin;
 use Time::Piece;
 # use Text::Markdown 'markdown';
 use String::Util qw(trim);
-use MySite::ArticleHTML qw(rendered_fields);
+use MySite::RenderedContent qw(rendered_fields);
 use MySite::Utils qw(user_can_edit slugify unique_slug datetime_to_human);
 use MySite::ErrorHandler qw(db_guard json_error template_error user_context);
 
@@ -73,7 +73,7 @@ sub _get_article {
   
   # Handle skeleton articles with no content yet
   my $content_text = $content
-    ? MySite::Utils::article_html($content, 'content')
+    ? MySite::Utils::stored_html($content, 'content')
     : 'Nog geen inhoud beschikbaar.';
 
   my $breadcrumbs = [
@@ -242,7 +242,7 @@ sub _field_update {
   if ($field eq 'content' || $field eq 'abstract') {
     return json_error(message => 'Field cannot be empty', status => 400)
       if $field eq 'content' && !length $trimmed_value;
-    $derived = eval { rendered_fields($field, $trimmed_value, \&MySite::Utils::render_article_markdown) };
+    $derived = eval { rendered_fields($field, $trimmed_value, \&MySite::Utils::render_stored_markdown) };
     unless ($derived) {
       error "Render failed for $field article=" . $article->id . ": $@";
       return json_error(message => 'Markdown rendering failed', status => 500);
@@ -474,7 +474,7 @@ sub _post_article_new {
         authorid   => $user->{id},
         categoryid => $category->category_id,
         abstract   => '',
-        %{rendered_fields('abstract', '', \&MySite::Utils::render_article_markdown)},
+        %{rendered_fields('abstract', '', \&MySite::Utils::render_stored_markdown)},
       });
 
       # Add keywords if provided

@@ -23,6 +23,14 @@ my $health_json = eval { decode_json($health->decoded_content) };
 ok($health_json && $health_json->{status} eq 'ok', 'health JSON');
 like(request_ok('/')->decoded_content, qr{<strong>Baseline home marker</strong>}, 'SQLite landing page and Pandoc rendering');
 request_ok('/article/list');
+my $keyword_page = request_ok('/keyword/fixture')->decoded_content;
+like($keyword_page, qr{<h1>Fixture keyword</h1>}, 'keyword heading');
+like($keyword_page, qr{<strong>Fixture keyword summary</strong>.*?/article/fixture-article}s, 'rendered keyword introduction before article list');
+unlike($keyword_page, qr{id="keyword-abstract"}, 'public page has no edit form');
+my $empty_page = request_ok('/keyword/empty-keyword')->decoded_content;
+like($empty_page, qr{<h1>Empty keyword</h1>}, 'empty keyword still has a heading');
+unlike($empty_page, qr{class="keyword_abstract"}, 'empty abstract has no placeholder');
+is($ua->get("$base/keyword/deleted-keyword")->code, 404, 'removed keyword returns 404');
 my $redirect = $ua->get("$base/articles");
 is($redirect->code, 301, 'legacy articles route redirects');
 like($redirect->header('Location') // '', qr{/article/list$}, 'redirect target');
@@ -35,6 +43,8 @@ request_ok('/metrics');
 
 my $db = DBI->connect('dbi:SQLite:dbname=/app/db/mysite.sqlite', '', '', { RaiseError => 1 });
 is($db->selectrow_array('SELECT title FROM article WHERE article_id=1'), 'Fixture article', 'SQLite fixture via DBI');
+like($db->selectrow_array('SELECT abstract_html FROM keyword WHERE keyword_id=1'), qr{<strong>Fixture keyword summary</strong>}, 'keyword HTML repaired and stored');
+ok($db->selectrow_array('SELECT abstract_render_version FROM keyword WHERE keyword_id=1'), 'keyword render version stored');
 $db->disconnect;
 
 my $dir = tempdir(CLEANUP => 1);
