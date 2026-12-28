@@ -5,7 +5,7 @@ use utf8;
 use Dancer2 appname => 'MySite', with => {};
 use Dancer2::Plugin::DBIC;
 
-use MySite::ArticleHTML qw(pandoc display_html);
+use MySite::RenderedContent qw(pandoc display_html);
 use Exporter 'import';
 # # use parent 'Exporter::Tiny';
 use Time::HiRes qw(gettimeofday tv_interval);
@@ -34,7 +34,8 @@ sub render_markdown {
   return $html;
 }
 
-sub render_article_markdown {
+# Retain the existing article_html event domain and exported counters.
+sub render_stored_markdown {
   my $html = eval { render_markdown(@_) };
   my $reason = $@;
   if (length $reason) {
@@ -44,12 +45,12 @@ sub render_article_markdown {
   return $html;
 }
 
-sub article_html {
+sub stored_html {
   my ($row, $field) = @_;
-  return display_html($row, $field, \&render_article_markdown, sub {
+  return display_html($row, $field, \&render_stored_markdown, sub {
     my ($action, $reason) = @_;
     if ($action eq 'repair_failed') {
-      error "HTML repair failed for $field id=" . $row->id . ": $reason";
+      error "HTML repair failed for " . $row->result_source->source_name . ".$field id=" . $row->id . ": $reason";
       return;
     }
     $MySite::obs->event(domain => 'article_html', action => $action);
@@ -57,7 +58,7 @@ sub article_html {
 }
 
 sub article_abstracts {
-  return { map { $_->article_id => article_html($_, 'abstract') } @_ };
+  return { map { $_->article_id => stored_html($_, 'abstract') } @_ };
 }
 
 # Slug helper: normalize text to URL-safe slug

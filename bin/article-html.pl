@@ -4,15 +4,18 @@ use warnings;
 use FindBin;
 use lib "$FindBin::Bin/../lib";
 use MySite::Schema;
-use MySite::ArticleHTML qw(pandoc read_html is_current);
+use MySite::RenderedContent qw(pandoc read_html is_current);
 use Getopt::Long qw(GetOptions);
 
-my $article;
-GetOptions('article=i' => \$article) && @ARGV == 1 && -f $ARGV[0]
-    or die "Usage: $0 [--article ID] existing.sqlite\n";
+my ($article, $keywords);
+GetOptions('article=i' => \$article, 'keywords' => \$keywords)
+    && !($keywords && defined $article) && @ARGV == 1 && -f $ARGV[0]
+    or die "Usage: $0 [--article ID | --keywords] existing.sqlite\n";
 my $schema = MySite::Schema->connect("dbi:SQLite:dbname=$ARGV[0]", '', '',
     { sqlite_unicode => 1, RaiseError => 1 });
-my @jobs = (
+my @jobs = $keywords ? (
+    [qw(Keyword keyword keyword_id abstract abstract_html abstract_render_version)],
+) : (
     [qw(Article article article_id abstract abstract_html abstract_render_version)],
     [qw(ArticleContent article_content articleid content body_html render_version)],
 );
@@ -21,7 +24,8 @@ for my $job (@jobs) {
     my (undef, $table, undef, undef, $html, $version) = @$job;
     my %exists = map { $_->{name} => 1 }
         @{$db->selectall_arrayref("PRAGMA table_info($table)", { Slice => {} })};
-    die "Missing HTML columns on $table. Apply db_patches/006_article_html.sql first.\n"
+    my $patch = $keywords ? '007_keyword_abstract.sql' : '006_article_html.sql';
+    die "Missing HTML columns on $table. Apply db_patches/$patch first.\n"
         unless $exists{$html} && $exists{$version};
 }
 

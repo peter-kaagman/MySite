@@ -16,6 +16,9 @@ __PACKAGE__->add_columns(
   "title",      { data_type => "text",      is_nullable => 0 },
   "created",    { data_type => "timestamp", is_nullable => 1, default_value => \"current_timestamp"},
   "slug",       { data_type => "text",      is_nullable => 1},
+  "abstract",   { data_type => "text",      is_nullable => 0, default_value => "" },
+  "abstract_html", { data_type => "text",   is_nullable => 1 },
+  "abstract_render_version", { data_type => "integer", is_nullable => 1 },
 
 );
 

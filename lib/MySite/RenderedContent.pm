@@ -1,4 +1,4 @@
-package MySite::ArticleHTML;
+package MySite::RenderedContent;
 use strict;
 use warnings;
 use File::Temp ();
@@ -41,7 +41,7 @@ sub pandoc {
 sub rendered_fields {
     my ($field, $source, $render) = @_;
     my ($html, $version) = @{$columns{$field} or die "Unknown source field"};
-    my $value = length($source) ? $render->($source) : '';
+    my $value = length($source // '') ? $render->($source) : '';
     die "Missing rendered HTML\n" unless defined $value;
     return { $html => $value, $version => RENDER_VERSION };
 }
@@ -69,7 +69,7 @@ sub display_html {
 
     $report->('repair_failed', $error);
     return $stored if defined $stored;
-    return encode_entities($row->get_column($field));
+    return encode_entities($row->get_column($field) // '');
 }
 
 sub read_html {

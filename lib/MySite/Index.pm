@@ -71,6 +71,27 @@ sub _sitemap {
     };
   }
 
+  # Only index keyword pages with at least one active article and a URL.
+  # Do not infer lastmod from article changes: the keyword abstract and
+  # membership can change independently and have no modification timestamp.
+  my $keywords = schema->resultset('Keyword')->search(
+    {
+      'me.slug' => { '!=' => '' },
+      'articleid.article_id' => { '!=' => undef },
+      'articleid.deleted_at' => undef,
+    },
+    {
+      join => { article_keywords => 'articleid' },
+      columns => [qw(keyword_id slug)],
+      distinct => 1,
+      order_by => 'me.slug',
+    }
+  );
+
+  while (my $keyword = $keywords->next) {
+    push @urls, { path => $keyword->url };
+  }
+
   # Voeg alle pages toe
   my $profiles = schema->resultset('User')->search({},{});
   while (my $profile = $profiles->next) {

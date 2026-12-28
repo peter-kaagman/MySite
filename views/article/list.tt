@@ -1,12 +1,31 @@
 <div class='row'>
     <div class='col-sm-12 list_title'>
-        <% IF category.desc %>
+        <% IF keyword %>
+            <h1><% list_header | html %></h1>
+            <% IF keyword_abstract_html %>
+                <div class="keyword_abstract"><% keyword_abstract_html %></div>
+            <% END %>
+            <% IF keyword_edit_token %>
+                <details class="mb-3">
+                    <summary>Abstract bewerken</summary>
+                    <form method="post" action="<% keyword.url | html %>/abstract" class="mt-2">
+                        <input type="hidden" name="csrf_token" value="<% keyword_edit_token | html %>">
+                        <label for="keyword-abstract">Abstract (Markdown)</label>
+                        <textarea id="keyword-abstract" name="abstract" rows="5" class="form-control"><% keyword.abstract | html %></textarea>
+                        <button class="btn btn-primary mt-2" type="submit">Opslaan</button>
+                    </form>
+                </details>
+            <% END %>
+        <% ELSIF category.desc %>
             <% render_markdown(category.desc) %>
         <% ELSE%>
             <h1><% list_header %></h1>
         <% END %>    
     </div>
 </div>
+<% IF keyword && !list.size %>
+    <p>Geen artikelen gevonden met dit keyword.</p>
+<% END %>
 <% FOR article IN list %>
     <div class='article_listitem'>
         <div class='row'> <!-- Logo and meta information -->
