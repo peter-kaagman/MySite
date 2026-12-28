@@ -72,6 +72,13 @@ should skip all records. Failed conversions are reported with a nonzero exit
 status. When renderer output changes, bump the shared RENDER_VERSION and use
 both backfill modes.
 
+## Sitemap
+
+The sitemap includes each keyword with a non-empty slug and at least one
+non-deleted article exactly once. Empty and removed keywords are omitted. No
+`lastmod` is emitted for keywords: membership and abstracts can change
+independently of the articles and there is no reliable modified timestamp.
+
 ## Verification
 
 - A public keyword page shows its rendered introduction and the linked articles.

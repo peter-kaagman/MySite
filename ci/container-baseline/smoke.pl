@@ -38,7 +38,13 @@ my $article = request_ok('/article/fixture-article')->decoded_content;
 like($article, qr{<strong>Baseline article marker</strong>}, 'article Markdown rendering');
 my ($ld) = $article =~ m{<script type="application/ld\+json">\s*(.*?)\s*</script>}s;
 ok(defined($ld) && eval { decode_json($ld); 1 }, 'article JSON-LD parses');
-like(request_ok('/sitemap.xml')->decoded_content, qr{fixture-article}, 'sitemap includes fixture article');
+my $sitemap = request_ok('/sitemap.xml')->decoded_content;
+like($sitemap, qr{fixture-article}, 'sitemap includes fixture article');
+my @keyword_urls = $sitemap =~ m{<loc>[^<]+/keyword/fixture</loc>}g;
+is(scalar @keyword_urls, 1, 'sitemap includes active keyword exactly once');
+unlike($sitemap, qr{/keyword/empty-keyword</loc>}, 'sitemap excludes keyword without articles');
+unlike($sitemap, qr{/keyword/deleted-keyword</loc>}, 'sitemap excludes removed keyword');
+like($sitemap, qr{<loc>[^<]+/keyword/fixture</loc>\s*</url>}, 'keyword has no invented lastmod');
 request_ok('/metrics');
 
 my $db = DBI->connect('dbi:SQLite:dbname=/app/db/mysite.sqlite', '', '', { RaiseError => 1 });
