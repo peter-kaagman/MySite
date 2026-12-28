@@ -27,10 +27,38 @@ db=/app/db/mysite.sqlite
 test -f "$db" && sqlite3 -bail "$db" < db_patches/007_keyword_abstract.sql
 ```
 
-The patch preserves keyword IDs, slugs and relationships. It does not import
-the site-specific keyword cleanup from #164. Apply that reviewed data change
-separately to the current database, not by replacing a running production
-database with a development snapshot.
+The schema patch preserves keyword IDs, slugs and relationships.
+
+## Site-specific taxonomy migration (#164)
+
+On the unmodified production database, pause editing, take a consistent SQLite
+backup, apply 007 first (unless those three columns already exist), then run:
+
+```sh
+sqlite3 -bail "$db" < db_patches/008_keyword_taxonomy.sql
+sqlite3 -readonly "$db" "PRAGMA integrity_check;" "PRAGMA foreign_key_check;"
+```
+
+This one-time data patch reproduces the reviewed WSL changes: category PTL
+becomes ESP32, the ten English keyword abstracts are installed, nine keyword
+IDs are preserved, and the reviewed 38 relationships replace the active assignments across 28
+non-deleted articles (six deliberately have no keyword). Obsolete keywords are removed. Existing article revisions,
+authors and other data are not replaced. The ESP32 category description and
+metadata are kept as reviewed in WSL (Dutch).
+
+The preflight checks the exact 54 old keyword IDs, names and slugs (and empty
+abstracts), the 28 active article IDs and titles and the original PTL category.
+If they do not match, stop and review the differences rather than bypassing
+the guard. The transaction also checks the final ten keywords and 38 active
+links before committing. The CLI must run with `-bail` so errors cannot be
+ignored. Re-running 008 or applying it to the already modified WSL copy is
+intentionally rejected. Do not copy that database back over production.
+
+The final count query should show Cloud Architecture 5; Declarative Design,
+Kubernetes, MySite Performance, Observability, PTL and Perl 4 each; Identity
+Management, Microsoft Graph and OAuth2 3 each. Integrity should return `ok`
+and the foreign key check should return no rows. Any old keyword without a
+meaningful replacement may return 404; no alias mapping is installed.
 
 Backfill from the same rendering environment as the application:
 
